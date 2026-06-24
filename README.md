@@ -47,7 +47,10 @@ bootstrap CIs — `evaluate_outcomes.py`):
 | Predictor | log-loss | Brier | AUC | vs base-rate |
 |---|---|---|---|---|
 | base-rate (constant) | 0.6875 | 0.2472 | 0.500 | — |
-| **Dueling DQN, Platt(Q[shoot])** | 0.6876 | 0.2472 | 0.502 | **tie (CI includes 0)** |
+| **Dueling DQN, Platt(Q[shoot])** | 0.6876 | 0.2472 | 0.502 | **tie / marginally worse (CI includes 0)** |
+
+(The raw `Q[shoot]` ranking is AUC **0.498** — *below* chance, anti-correlated with makes; the 0.502
+above is after a negative-slope Platt re-orientation. Proper scoring rules, not AUC, carry the verdict.)
 
 The trained model carries no measurable shot-outcome signal on this data; the diagnosed ceiling is
 the segmentation pipeline, not the algorithm. Best weights: `results_v9/pbrs_lr1e4/dueling_dqn_weights.pth`
