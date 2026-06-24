@@ -10,6 +10,27 @@ Split used everywhere: the env's **sorted-tail game split** (504 train / 127 tes
 `test_game_ids.json`. All grading is on real `shot_made`; CIs are game-level bootstrap (2000×,
 resample whole test games, seed 42).
 
+### TL;DR (session outcome)
+
+- **A ✅** Built `evaluate_outcomes.py` (the honest replacement for circular EPSA). First non-circular
+  score: the trained RL model **ties — marginally loses to — a constant predictor** on real outcomes
+  (log-loss 0.6876 vs 0.6875; raw `Q[shoot]` AUC **0.498**, below chance). EPSA was grading the agent
+  on its own loss.
+- **B ✅** Honest supervised baselines: the best shot-quality model carries a **real but tiny** edge
+  (AUC 0.561, Δlog-loss ≈0.005), **mostly but not only** from the suspect `shot_clock` feature, and it
+  **calibrates worse** than a constant. Not a usable detector. Descriptive shoot-vs-continue (PR-AUC
+  0.219, 1.43×) and receiver (38.2% vs 36.5%) models are weak.
+- **C ✅ (on-branch)** Recast the circular-proxy claims in repo README/ARCHITECTURE/HANDOFF; kept the
+  genuinely-true claims (per-entity arch, PBRS, parity ≤1e-4). Web-demo + portfolio-page recast
+  prepared in `WEB_DEMO_README_RECAST.md` and **left for human review** (deployed; not edited).
+- **D ⏹️** Cheap PBP re-attribution is **inconclusive** (only ~0.5% of shots strictly matchable;
+  attribution integrity 18.4%). Caught and discarded a contaminated "AUC 0.626." Signal exists in true
+  distance (AUC 0.588) and the true distribution is clean — but recovery requires a **full raw
+  re-segmentation with EVENTNUM-keyed attribution**, reserved for human review (§9).
+- **Verified:** a 5-agent adversarial pass reproduced every number from cache and forced one real
+  correction (the Step-B "shot_clock is everything" overclaim, now fixed) + several transparency edits.
+- Branch `outcome-grounded-eval`, committed per step, **not pushed, not deployed.**
+
 ---
 
 ## STEP A — Outcome-grounded evaluation `[parity-safe]` ✅ DONE
