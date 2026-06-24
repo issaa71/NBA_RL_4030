@@ -158,9 +158,11 @@ def part_ii_shoot_vs_continue(games, gids, train_g):
     print("  GBM top features (predicting SHOOT):")
     for f, imp in sorted(zip(FEATS, gbm.feature_importances_), key=lambda x: -x[1])[:5]:
         print(f"    {f:<26s} {imp:.4f}")
-    return {"test_shoot_rate": shoot_rate,
+    return {"test_shoot_rate": shoot_rate, "n_train_dp": int(len(ytr)), "n_test_dp": int(len(yte)),
             "GBM_prauc": float(average_precision_score(yte, p_shoot)),
-            "logistic_prauc": float(average_precision_score(yte, p_shoot_lr))}
+            "GBM_rocauc": float(roc_auc_score(yte, p_shoot)),
+            "logistic_prauc": float(average_precision_score(yte, p_shoot_lr)),
+            "logistic_rocauc": float(roc_auc_score(yte, p_shoot_lr))}
 
 
 def part_iii_receiver(games, gids, train_g):
@@ -208,7 +210,8 @@ def part_iii_receiver(games, gids, train_g):
     print(f"  train pass-steps={len(ytr)}  test pass-steps={len(yte)}")
     print(f"  majority-slot baseline (slot {maj_slot}) acc = {maj_acc*100:.1f}%")
     print(f"  GBM top-1 accuracy                        = {acc*100:.1f}%  (lift {acc-maj_acc:+.3f})")
-    return {"majority_acc": maj_acc, "gbm_acc": float(acc)}
+    return {"majority_acc": maj_acc, "gbm_acc": float(acc),
+            "n_train_passsteps": int(len(ytr)), "n_test_passsteps": int(len(yte))}
 
 
 def main():

@@ -20,9 +20,12 @@ AISE 4030 Phase 3 at Western Engineering. Group 11. DQN vs Dueling DQN for NBA s
 > best model ties a constant predictor (log-loss 0.6876 vs 0.6875, AUC 0.502). The "+0.239" ranking
 > is in-sample and statistically indistinguishable across the v9 sweep. See `NEXT_SESSION_HANDOFF.md`
 > (the current authoritative doc) and `RESULTS_NEXT_SESSION.md`.
-- **Best overall:** `results_v9/pbrs_lr1e4/dueling_dqn_weights.pth` (Dueling, EPSA +0.239 *proxy*, 58% pass, 84% shoot)
-- **DQN baseline:** `results_v9/pbrs_dqn_nodist/dqn_weights.pth` (EPSA +0.228 *proxy*, 58% pass, 86% shoot)
+- **Best overall:** `results_v9/pbrs_lr1e4/dueling_dqn_weights.pth` (Dueling; EPSA +0.239 *proxy, retracted*)
+- **DQN baseline:** `results_v9/pbrs_dqn_nodist/dqn_weights.pth` (EPSA +0.228 *proxy, retracted*)
 - All results in `results_v9/RESULTS_SUMMARY.md` (EPSA proxy only)
+
+  *(Earlier drafts here quoted "58% pass / 84% shoot" splits that sum to >100% — dropped as garbled
+  artifacts of the retracted proxy; see README/ARCHITECTURE for the consistent ~33% shoot / 67% pass.)*
 
 ### Critical Architecture Details
 - **State:** 78D (73 continuous + 5 player IDs). Layout in `environment.py:88-140`

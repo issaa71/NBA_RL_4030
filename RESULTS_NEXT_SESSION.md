@@ -40,12 +40,17 @@ Run: `venv/bin/python evaluate_outcomes.py`  ·  Figure: `verdict_scripts/figure
 
 ### Verdict (decision rule from handoff §6)
 
-> The first honest, non-circular test of the trained model: **`pbrs_lr1e4` ties the base-rate**
-> (log-loss 0.6876 vs 0.6875). Its value head is no better than a constant at predicting real
-> makes. This reproduces handoff finding #2 (Q[shoot] AUC ≈0.498→**0.502** here) firsthand on the
-> canonical split. The reliability diagram shows base_rate / logistic_distance / pbrs all collapse
-> to a single calibrated-but-non-discriminating dot at the base rate; the reward proxy is badly
-> miscalibrated. **The model carries no outcome signal; EPSA was measuring its own loss.**
+> The first honest, non-circular test of the trained model: **`pbrs_lr1e4` ties — in fact a hair
+> *worse* than — the base-rate** (log-loss 0.6876 vs 0.6875; paired CI includes 0). Its value head is
+> no better than a constant at predicting real makes. **Proper scoring rules (log-loss/Brier), not
+> AUC, carry this verdict.** A note on the AUC: the **raw `Q[shoot]` ranking is AUC 0.498 — *below*
+> chance** (it is anti-correlated with makes); the table's 0.502 only appears because Platt fits a
+> **negative slope** on train and re-orients it. Same |gap| from 0.5, opposite sign — so the model's
+> native ranking is, if anything, slightly *worse* than a coin flip, which only strengthens the
+> no-signal verdict (cf. handoff finding #2's AUC 0.498). The reliability diagram shows base_rate /
+> logistic_distance / pbrs all collapse to a single calibrated-but-non-discriminating dot at the base
+> rate; the reward proxy is badly miscalibrated. **The model carries no outcome signal; EPSA was
+> measuring its own loss.**
 
 ---
 
@@ -70,15 +75,23 @@ part i). Figure: `verdict_scripts/figures/stepB_shotquality_reliability.png`.
 the paired game-level bootstrap CI excluding 0. The calibrated 9-feature GBM **does** clear that bar
 (Δlog-loss −0.0054 [−0.0084,−0.0024], ΔBrier −0.0027 [−0.0041,−0.0012], both SIG).
 
-**But the honest reading — corruption is the ceiling (do NOT manufacture a win):**
+**The honest reading — a real but tiny signal; corruption is the ceiling (do NOT manufacture a win):**
 - The absolute gain is **negligible**: Δlog-loss ≈ 0.005 over a constant, AUC 0.561 (clean NBA shot
   models reach 0.65–0.70). It "wins" only because `pbrs_lr1e4` itself ties a constant.
-- **The entire lift is carried by `shot_clock`** (the ablation row): `shot_clock` *alone* recovers
-  AUC 0.540, while the reflection-invariant geometry features **without** `shot_clock` give AUC 0.509
-  — a **statistical tie with the base-rate**. There is no geometric shot-quality signal.
-- And `shot_clock` is itself a **suspect segmentation artifact** (open-Q #1; re-checked in Step D
-  below). So the supervised "win" is a tie-plus-one-suspect-feature, **not** a credible detector.
-- ⇒ Ship the model *with the audit*, never as a "shot-quality detector" headline (handoff §7 caveat).
+- **`shot_clock` carries MOST of the lift, but not all of it** (corrected after adversarial review —
+  my first draft overstated this). `shot_clock` *alone* gives AUC 0.540; dropping it, the proper
+  ablation `GBM_9feat_NO_shotclock` still gives AUC **0.535** and **significantly beats the base-rate
+  on both log-loss and Brier** (paired CIs exclude 0). So a **weak** geometric/contextual signal
+  survives — it is *weak, not zero*. (The AUC **0.509 = base-rate tie** is a *different, narrower* row:
+  a **linear** model on a **5-feature** reflection-invariant subset — not "the geometry without
+  shot_clock." Do not conflate the two.)
+- `shot_clock` is itself a **suspect segmentation artifact** (open-Q #1; confirmed non-monotone in
+  Step D), so the *largest* component of the lift rests on a suspect feature.
+- Even by the §6 co-primary **calibration** bar the win is qualified: the GBM's **ECE 0.0103 is ~3×
+  worse** than base-rate (0.0031) and pbrs (0.0038) — it discriminates a hair better but calibrates
+  worse. So it clears "log-loss AND Brier" but not "ECE no worse."
+- ⇒ A genuine-but-tiny edge, mostly on a suspect feature, with worse calibration: ship the model
+  *with the audit*, never as a "shot-quality detector" headline (handoff §7 caveat).
 
 ### (ii) Binary shoot-vs-continue behavior cloning (the only real action label)
 
@@ -102,10 +115,13 @@ top-1 **38.2%** (**+1.6 pp only**). Who-received is barely predictable from the 
 openness/FG/distance features — consistent with §5b (relative geometry / openness is corrupted; logged
 players pass to the most-open teammate *below* chance). Descriptive and weak.
 
-**Step B verdict:** every outcome-grounded result is a tie-or-negligible edge that collapses to the
-base-rate once `shot_clock` is removed. **The honest finding is "corruption is the ceiling," exactly
-as predicted.** The two descriptive models (shoot-vs-continue, receiver) carry mild action-imitation
-signal but say nothing about shot quality.
+**Step B verdict:** the best supervised shot-quality model carries a **real but tiny** outcome signal
+(AUC 0.561; Δlog-loss ≈0.005 over a constant) — mostly, though not entirely, from the suspect
+`shot_clock` feature — and calibrates worse than a constant. That is a far cry from a useful detector
+(0.65–0.70). **The honest finding remains "corruption is the ceiling," exactly as predicted** — just
+not "zero signal": a whisker of signal exists, the RL model failed to capture even that, and what
+exists leans on a suspect feature. The two descriptive models (shoot-vs-continue, receiver) carry mild
+action-imitation signal but say nothing about shot quality.
 
 ---
 
@@ -127,5 +143,104 @@ this branch:**
 `~/Documents/nba-rl-sim`): the web-demo `README.md` "+0.273 vs +0.044 / 127,353 decision points"
 headline and the portfolio case-study page (`app/projects/nba-shot-selection/page.tsx`) carry the same
 proxy claim. The exact proposed recast text is in **`WEB_DEMO_README_RECAST.md`** for a human to apply.
+
+---
+
+## STEP D — Re-attribution + falsifiable signal-recovery test `[parity-COSTLY]` ⏹️ STOPPED (documented)
+
+**Deliverable:** `stepD_signal_recovery.py`. Implements the handoff's prescribed attribution fix
+(anchor each shot to the real PBP distance) and runs the falsifiable test **rigorously** — including a
+control that caught a tautology I nearly shipped. Figures: `stepD_distance_hist.png`,
+`stepD_reliability.png`. Stayed on-branch; **no web-demo re-export** (guardrail 3).
+
+### What is firsthand-confirmed (artifact-free, no per-shot matching needed)
+
+- **Reflection (F3 Layer-1):** corrupted distance has the 38–50 ft far-spike; **44.4% of shots >30 ft**
+  vs **0.45%** for the true PBP distance of the *same* shots. Per-game far-fraction is bimodal
+  (mean 0.42, median 0.45). Histogram `stepD_distance_hist.png`: corrupted = reflected spike at ~41 ft;
+  true = realistic rim/mid-range/3pt-line profile. **Gate (<5% >30 ft on true distance): PASS.**
+- **Broken shot-attribution (F3 Layer-2) — sharp new confirmation:** the processed shooter is a real
+  FG shooter in that game **99.3%** of the time (the *id* is right), but only **18.4%** of
+  `(game, shooter)` pairs have an **exact made-shot-count match** with PBP (~100% expected if
+  attribution were clean). The pipeline does not even preserve *how many* shots each player made.
+- **Signal exists in true distance (artifact-free):** real PBP distance→make **AUC 0.588**
+  (`pbp_signal.py`, 186k shots); FG% curve 58%@rim → 14%@30 ft+.
+- **Open-question #1 — `shot_clock` is a suspect artifact (confirmed):** FG% by `shot_clock` is
+  **non-monotone / inverted** (4–7 s 53.1%, 7–12 s 50.0%, 18–24 s 40.5% — high-clock is *worst*,
+  opposite of real transition shots), and **23.4% of shots pinned at exactly 24.0**. ⇒ The *largest
+  component* of the Step B supervised lift rests on this suspect feature.
+
+### The falsifiable per-shot test — and the tautology I avoided
+
+A naive join (made-shots→made FG events, missed→missed) gives a tempting **AUC 0.626**. **It is
+contaminated by construction:** the made-stream draws only made-shot distances and the miss-stream only
+missed-shot distances, so the assigned distance *is* the outcome (`sep_made == shot_made` on 100% of
+the 14,499 shots). The group-vs-group AUC is therefore invariant to within-stream shuffling — the
+control proves it empirically (**AUC 0.6259 → 0.6259 after shuffling**, identical across 5 seeds). That
+number is just the population made-vs-miss distance gap (≈ the known 0.588), **not** per-shot recovery.
+Reported transparently; **not claimed.**
+
+The only outcome-free per-shot join on the processed data is the **strict subset** (pairs whose full
+made/miss *sequence* matches PBP; distance assigned by chronological position — here the made and missed
+distance distributions are statistically *indistinguishable*, Mann-Whitney p=0.92, confirming no leak,
+vs p≈1e-151 for the contaminated join). But attribution is so corrupted that **only ~0.5% of shots are
+strictly matchable** (490 matched, **463 with a parseable true distance**; 79 in test) — and that slice
+is **not representative**: it averages 2.05 shots/pair vs ~8 across all PBP-matched pairs (exact
+full-sequence matching favors low-volume/bench shooters), and ~6–10% of its "true" distances are a
+hard-coded 1.0 ft layup/dunk rim proxy that flattens near-rim variation. On it, true-distance AUC =
+**0.507, 95% bootstrap CI [0.37, 0.64]** — which **straddles both 0.5 (no signal) and the 0.588
+real-PBP target**, so the test is **non-diagnostic (underpowered), not a null.** (Corrupted AUC 0.546 >
+true 0.507 on this slice — classic underpowered noise, not evidence against recovery.)
+
+### Decision (handoff §8-D / guardrails 3–4)
+
+> The cheap per-shot re-attribution test on the *existing* processed data is **inconclusive** — **not**
+> because true distance lacks signal (AUC 0.588 at the population level) but because the attribution
+> corruption is severe enough that **no reliable outcome-free per-shot join can be built from the
+> processed pickle** (0.5% strictly matchable; 18.4% count-integrity). Both corruption mechanisms —
+> **direction reflection AND shot-event attribution** — are confirmed and **require a full raw
+> re-segmentation with EVENTNUM-keyed shot attribution** (the raw `.7z` SportVU logs are present;
+> `convert_raw_event_to_hf_format` already matches EVENTNUM, so EVENTNUM is the clean join the
+> processed data threw away). That is a multi-hour rebuild + the coordinated parity re-export reserved
+> for **human review** (§9). Per guardrails 3 & 4, I **document and STOP** here rather than run an
+> unattended multi-hour rebuild/re-export.
+
+**Provided for the rebuild:** `robust_offensive_direction()` (majority-vote replacement for the
+single-anchor bug at `02_segment_possessions.py:283`), and the re-seg plan below.
+
+---
+
+## FOR HUMAN REVIEW — what's left (parity-costly, deliberately not done unattended)
+
+1. **Full raw re-segmentation** (`02_segment_possessions.py`, raw `.7z` at
+   `~/Downloads/NBA-Player-Movements/data/2016.NBA.Raw.SportVU.Game.Logs`). Two required fixes:
+   - **Direction:** replace the single-made-shot anchor (`:283`) with `robust_offensive_direction()`
+     (majority vote over many made-shot ball_x), provided in `stepD_signal_recovery.py`.
+   - **Attribution:** stop using the 2 Hz ball-handler-change position for the terminal shot. Instead
+     **store `EVENTNUM` on the terminal decision point** (it is already known in
+     `convert_raw_event_to_hf_format`) and anchor the shot's distance/made to the PBP row by EVENTNUM.
+     This is the clean per-shot join the processed pickle lacks (Step D could only match 0.5% without it).
+   - **Validation gate:** assert `<5%` of shots beyond 30 ft before saving the pkl (Step D: true ≈0.45%).
+   - **Success test:** re-run `evaluate_outcomes.py`; distance-alone AUC should climb 0.49→≈0.59 and the
+     histogram go unimodal. Then re-fit the shot-quality model and re-score on the Step-A metric.
+2. **Web-demo + portfolio recast** — apply `WEB_DEMO_README_RECAST.md` to `~/Documents/nba-rl-sim/README.md`
+   and reframe `app/projects/nba-shot-selection/page.tsx` (drop "+0.273 vs +0.044 / 6× better than
+   players"; lead with the data-forensics audit story — handoff §7).
+3. **Coordinated parity re-export** (handoff §9) — only after the re-seg: re-derive `src/engine/*.ts`,
+   regenerate golden vectors + games, `npm test` (parity gates ≤1e-6 / ≤1e-4). **Feature values shift,
+   so this is mandatory and must be human-reviewed.**
+4. **Framing** — the honest, differentiated artifact is the **forensic ML audit** (a polished RL pipeline
+   that claimed 6× better-than-players was scored on a circular proxy over 40%-reflected geometry; here is
+   the proof, and here is the outcome-grounded re-eval), not a beat-the-players recommender.
+
+## Reproduce this session
+
+```
+cd "/Users/issaahmed/Documents/School/AI4030/RL Project/NBA_Shot_Selection"
+venv/bin/python evaluate_outcomes.py        # Step A (writes eval_cache/shot_table.npz + figure)
+venv/bin/python supervised_baselines.py     # Step B (reuses the cache)
+venv/bin/python stepD_signal_recovery.py    # Step D (re-attribution test + controls)
+```
+Branch `outcome-grounded-eval`; commits per step. Not pushed, not deployed.
 
 ---
