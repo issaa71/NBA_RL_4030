@@ -35,3 +35,7 @@ ab_test*.txt
 message.txt
 colab_*.ipynb
 *.json
+
+# Outcome-grounded eval session (regenerable caches/logs)
+eval_cache/
+*_run.log
