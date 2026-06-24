@@ -8,7 +8,10 @@ Guide for understanding and continuing development.
 
 An offline RL system that replays real NBA possessions from SportVU 2015-16 tracking data. Two agents (DQN, Dueling DQN) learn when to shoot and who to pass to using a 78-dimensional state vector with player ID embeddings. Rewards use Potential-Based Reward Shaping (PBRS) with EPV as the potential function. CQL is disabled (alpha=0.0) because it crushes terminal shoot Q-values.
 
-Best model: **Dueling DQN, EPSA +0.177** (`results_v9/pbrs_lr1e4/dueling_dqn_weights.pth`)
+Best model: **Dueling DQN** (`results_v9/pbrs_lr1e4/dueling_dqn_weights.pth`). *The EPSA scores below
+are a circular proxy (the agent's own shaped reward, never graded on real outcomes); re-scored on
+realized `shot_made` the model ties a constant predictor. See the Results section caveat and
+`RESULTS_NEXT_SESSION.md`. The architecture itself is described accurately throughout.*
 
 ---
 
@@ -269,21 +272,28 @@ Players with <15 3PT attempts get 0% for zones 4-6. Bayesian shrinkage wrongly s
 
 ## Results
 
-### Best Models
+> **⚠️ RETRACTED as outcome claims (2026-06 audit).** Everything in "Best Models" and "Player
+> Analysis" below is derived from **EPSA**, which is the cumulative PBRS-shaped *reward* the agent
+> trains on (`evaluate_and_compare.py:103-116`) — a circular proxy that never touches `shot_made`.
+> The "Behavior baseline" is logged-action replay through the *same* proxy, so the EPSA "gap" is not
+> a real-vs-player comparison. Re-scored honestly on realized `shot_made` (held-out 127-game split),
+> the model **ties a constant predictor** (log-loss 0.6876 vs 0.6875; AUC 0.502). See
+> `RESULTS_NEXT_SESSION.md` / `evaluate_outcomes.py`. The 55.4% / 811 / 4,476 figures are proxy
+> artifacts and should not be cited as findings.
 
-| Model | EPSA | Shot EPV | Steps | Pass% | Shoot% |
-|---|---|---|---|---|---|
-| **Dueling PBRS LR=1e-4** | **+0.177** | **0.552** | 2.55 | 67% | 33% |
-| DQN PBRS | +0.123 | 0.498 | 2.53 | 65% | 35% |
+### Best Models *(EPSA = circular proxy, not outcome-grounded — see retraction above)*
 
-### Player Analysis
-- 55.4% agreement rate with NBA players
-- 811 bad shots identified (avg EPV 0.154 vs league avg 0.375)
-- 4,476 missed shot opportunities (avg EPV 0.678)
+| Model | EPSA *(proxy)* | Steps | Pass% | Shoot% |
+|---|---|---|---|---|
+| Dueling PBRS LR=1e-4 | +0.177 | 2.55 | 67% | 33% |
+| DQN PBRS | +0.123 | 2.53 | 65% | 35% |
 
-### Key Findings
-1. PBRS with EPV is the correct reward structure (fixed baselines create bistable behavior)
-2. CQL must be 0.0 (any positive alpha crushes terminal Q-values)
-3. Per-entity Q-values fix pass action instability
-4. Network size matters less than reward design
-5. Hyperparameters barely matter once architecture and reward are right
+### Key Findings (corrected)
+1. **The evaluation, not the policy, was the problem:** EPSA grades the agent on its own loss; on
+   real outcomes the trained model is no better than a constant (the data carries ~no shot signal).
+2. PBRS with EPV is a sound reward *structure* and policy-invariant (Ng & Harada) — its all-negative
+   Q is by design (an EPV-advantage), not a bug.
+3. CQL must be 0.0 (any positive alpha crushes terminal shoot Q-values).
+4. Per-entity Q-values are a genuine architectural contribution (each teammate scored individually).
+5. The real lever is upstream: ~40% of shots are reflected to half-court and shot-distance is
+   decorrelated from makes (AUC 0.49) — fixable only by rebuilding the segmentation (Step D).

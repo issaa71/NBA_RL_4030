@@ -10,7 +10,17 @@ Western Engineering, 2026
 
 An offline RL system that learns when to shoot and who to pass to in NBA possessions. Trained on 116,928 real possessions from the 2015-16 SportVU tracking dataset (631 games). The agent observes a 78-dimensional state (all 10 player positions, velocities, shooting stats, pass lane features, and player ID embeddings) and chooses from 5 actions: shoot or pass to one of 4 teammates.
 
-**Best model:** Dueling DQN with PBRS reward, EPSA +0.177 (55.4% agreement with NBA players, identifies 811 bad shots and 4,476 missed opportunities).
+**Best model:** Dueling DQN with PBRS reward (`results_v9/pbrs_lr1e4/dueling_dqn_weights.pth`).
+
+> **⚠️ Evaluation caveat (2026-06 audit).** The headline "EPSA" metric is a **circular proxy**: it
+> is the cumulative PBRS-shaped *reward* the agent trains on (`evaluate_and_compare.py:103-116`) and
+> never looks at a real shot outcome. Re-scored honestly on realized `shot_made` over the held-out
+> 127-game split, the trained value head **does not beat a constant predictor** (log-loss 0.6876 vs
+> base-rate 0.6875; AUC 0.502 — a statistical tie). The "55.4% agreement with NBA players / 811 bad
+> shots / 4,476 missed opportunities / ~6× better than players" figures all derive from that same
+> proxy and are **retracted as outcome claims.** The architecture contributions below are unaffected.
+> Full audit + the honest evaluation: `RESULTS_NEXT_SESSION.md`, `NEXT_SESSION_HANDOFF.md`,
+> `evaluate_outcomes.py`.
 
 ## Key Contributions
 
@@ -20,12 +30,27 @@ An offline RL system that learns when to shoot and who to pass to in NBA possess
 
 ## Results
 
-| Model | EPSA | Pass% | Shoot% |
-|---|---|---|---|
-| **Dueling DQN (PBRS)** | **+0.177** | 67% | 33% |
-| DQN (PBRS) | +0.123 | 65% | 35% |
+**These EPSA numbers are the circular proxy, NOT an outcome metric — see the caveat above.** They
+rank policies by their own cumulative shaped reward (the training objective replayed), so the
+ordering is in-sample and statistically indistinguishable; `shot_made` never enters. Retained only
+for provenance.
 
-Best weights: `results_v9/pbrs_lr1e4/dueling_dqn_weights.pth`
+| Model | EPSA *(circular proxy — not outcome-grounded)* | Pass% | Shoot% |
+|---|---|---|---|
+| Dueling DQN (PBRS) | +0.246 | 68% | 32% |
+| DQN (PBRS) | +0.208 | 64% | 36% |
+| Behavior (NBA) | +0.042 | 85% | 15% |
+
+**Honest, outcome-grounded result** (real `shot_made`, held-out 127-game split, game-level
+bootstrap CIs — `evaluate_outcomes.py`):
+
+| Predictor | log-loss | Brier | AUC | vs base-rate |
+|---|---|---|---|---|
+| base-rate (constant) | 0.6875 | 0.2472 | 0.500 | — |
+| **Dueling DQN, Platt(Q[shoot])** | 0.6876 | 0.2472 | 0.502 | **tie (CI includes 0)** |
+
+The trained model carries no measurable shot-outcome signal on this data; the diagnosed ceiling is
+the segmentation pipeline, not the algorithm. Best weights: `results_v9/pbrs_lr1e4/dueling_dqn_weights.pth`
 
 ## Project Structure
 

@@ -48,3 +48,84 @@ Run: `venv/bin/python evaluate_outcomes.py`  ·  Figure: `verdict_scripts/figure
 > miscalibrated. **The model carries no outcome signal; EPSA was measuring its own loss.**
 
 ---
+
+## STEP B — Honest supervised baselines `[parity-safe]` ✅ DONE
+
+**Deliverable:** `supervised_baselines.py`. Reuses the Step-A metric + cache (no pickle reload for
+part i). Figure: `verdict_scripts/figures/stepB_shotquality_reliability.png`.
+
+### (i) Calibrated shot-quality model — P(make | pre-shot state)
+
+| model | log-loss | Brier | AUC | beats base-rate? | beats pbrs? |
+|---|---|---|---|---|---|
+| base_rate | 0.6875 | 0.2472 | 0.500 | — | — |
+| pbrs_lr1e4 (Platt Q[shoot]) | 0.6876 | 0.2472 | 0.502 | tie | — |
+| logistic_distance | 0.6877 | 0.2473 | 0.507 | tie | tie |
+| **GBM 9-feat (calibrated)** | **0.6823** | **0.2446** | **0.561** | **SIG better** | **SIG better** |
+| logistic shot_clock ONLY | 0.6857 | 0.2463 | 0.540 | SIG (brier) | SIG better |
+| GBM 9-feat **− shot_clock** | 0.6859 | 0.2464 | 0.535 | SIG better | SIG better |
+| logistic invariant, **no shot_clock** | 0.6879 | 0.2474 | **0.509** | **tie** | tie |
+
+**Decision rule (handoff §6):** a model beats `pbrs_lr1e4` only if log-loss **and** Brier improve with
+the paired game-level bootstrap CI excluding 0. The calibrated 9-feature GBM **does** clear that bar
+(Δlog-loss −0.0054 [−0.0084,−0.0024], ΔBrier −0.0027 [−0.0041,−0.0012], both SIG).
+
+**But the honest reading — corruption is the ceiling (do NOT manufacture a win):**
+- The absolute gain is **negligible**: Δlog-loss ≈ 0.005 over a constant, AUC 0.561 (clean NBA shot
+  models reach 0.65–0.70). It "wins" only because `pbrs_lr1e4` itself ties a constant.
+- **The entire lift is carried by `shot_clock`** (the ablation row): `shot_clock` *alone* recovers
+  AUC 0.540, while the reflection-invariant geometry features **without** `shot_clock` give AUC 0.509
+  — a **statistical tie with the base-rate**. There is no geometric shot-quality signal.
+- And `shot_clock` is itself a **suspect segmentation artifact** (open-Q #1; re-checked in Step D
+  below). So the supervised "win" is a tie-plus-one-suspect-feature, **not** a credible detector.
+- ⇒ Ship the model *with the audit*, never as a "shot-quality detector" headline (handoff §7 caveat).
+
+### (ii) Binary shoot-vs-continue behavior cloning (the only real action label)
+
+Test = 130,558 decision points, shoot-rate **15.3%** (so an all-continue classifier scores **84.7%
+accuracy** — which is why accuracy is the wrong metric). Reported as **PR-AUC on the minority shoot
+class**:
+
+| model | PR-AUC(shoot) | baseline | lift | ROC-AUC |
+|---|---|---|---|---|
+| GBM | **0.219** | 0.153 | **1.43×** | 0.607 |
+| logistic | 0.209 | 0.153 | 1.36× | 0.595 |
+
+Modest but real **descriptive** signal — *when* players shoot is somewhat predictable (top feature:
+`distance_to_basket`, 0.57 importance). This is imitation, not outcome quality; it does not contradict
+the null on `shot_made`.
+
+### (iii) Receiver-prediction model (F6, descriptive)
+
+449,153 train / 107,353 test pass-steps. Majority-slot (nearest teammate) baseline **36.5%**; GBM
+top-1 **38.2%** (**+1.6 pp only**). Who-received is barely predictable from the teammate
+openness/FG/distance features — consistent with §5b (relative geometry / openness is corrupted; logged
+players pass to the most-open teammate *below* chance). Descriptive and weak.
+
+**Step B verdict:** every outcome-grounded result is a tie-or-negligible edge that collapses to the
+base-rate once `shot_clock` is removed. **The honest finding is "corruption is the ceiling," exactly
+as predicted.** The two descriptive models (shoot-vs-continue, receiver) carry mild action-imitation
+signal but say nothing about shot quality.
+
+---
+
+## STEP C — Retract / recast stale claims `[parity-safe]` ✅ DONE (on-branch) + 🔶 web-demo flagged for review
+
+Recast the circular-proxy claims to honest framing, using my firsthand Step-A numbers. **Applied on
+this branch:**
+- **`README.md`** — replaced "EPSA +0.246 / 55.4% agreement / 811 bad shots / 4,476 missed
+  opportunities" with an evaluation caveat + the honest outcome table (pbrs ties base-rate); the
+  Results table is now labelled "circular proxy — not outcome-grounded" and paired with the honest one.
+- **`ARCHITECTURE.md`** — Results section marked RETRACTED as outcome claims; "Key Findings" rewritten
+  to lead with "the evaluation, not the policy, was the problem." Architecture description kept (it is
+  accurate).
+- **`HANDOFF.md`** — "Best Models" EPSA section caveated as circular proxy.
+- Kept the genuinely-true claims everywhere: per-entity Deep-Sets architecture, PBRS (policy-invariant;
+  negative-Q-by-design), TS↔Python parity ≤1e-4.
+
+**NOT applied — left for human review** (guardrail 3: do not modify the deployed web demo
+`~/Documents/nba-rl-sim`): the web-demo `README.md` "+0.273 vs +0.044 / 127,353 decision points"
+headline and the portfolio case-study page (`app/projects/nba-shot-selection/page.tsx`) carry the same
+proxy claim. The exact proposed recast text is in **`WEB_DEMO_README_RECAST.md`** for a human to apply.
+
+---
