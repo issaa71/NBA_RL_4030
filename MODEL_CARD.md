@@ -3,9 +3,10 @@
 **Status:** verified on held-out games (real `shot_made`), branch `outcome-grounded-eval`.
 **Supersedes:** the broken RL/EPSA pipeline (`pbrs_lr1e4`, AUC 0.502 ≈ coin flip).
 **Artifact:** `eval_cache/shot_quality_model.pkl` · **Train/score code:** `shot_quality.py`, `predict_shot_quality.py`
-**v3 (current):** research-driven improvement — TRACK 0.665 / BEST 0.729; see `MODEL_V3_IMPROVEMENTS.md`
-for the literature review, A/B search, and verification. (§2–§5 below describe the shared
-architecture/verification approach; the v3 doc carries the current numbers and the shot-type lever.)
+**Current (v4):** research-driven — **TRACK 0.672 / BEST 0.733**; see `MODEL_V3_IMPROVEMENTS.md` (v3:
+shot type + kinematic/touch-time) and `NBA_SHOT_QUALITY_REPORT.md` (v4: + team-spacing features, SOTA
+model selection, benchmark, and the team analytics). §2–§5 below describe the shared
+architecture/verification; the report carries the current numbers.
 
 ---
 
@@ -19,8 +20,8 @@ Two variants ship in one artifact:
 
 | variant | feature values | use | AUC | log-loss | Brier | ECE |
 |---|---|---|---|---|---|---|
-| **TRACK-ONLY** (tracking-only features) | 21 tracking-derived features, **no PBP text** | score quality of a detected shot from tracking alone (web demo) | **0.665** | 0.6329 | 0.2262 | 0.0064 |
-| **BEST** (scientific ceiling) | + PBP true distance, is_3, **shot type** | best achievable estimate | **0.729** | 0.5950 | 0.2052 | 0.0137 |
+| **TRACK-ONLY** (tracking-only features) | 28 tracking-derived features (incl. team spacing), **no PBP text** | score quality of a detected shot from tracking alone (web demo) | **0.672** | 0.6283 | 0.2198 | 0.0077 |
+| **BEST** (scientific ceiling) | + PBP true distance, is_3, **shot type** | best achievable estimate | **0.733** | 0.5909 | 0.2037 | 0.0126 |
 
 Held-out test = **12,551 shots across 126 games** (the env's sorted-tail split, the exact games the RL
 model was scored on), realized FG% 43.9%. Both variants are **calibrated** (HistGradientBoosting +

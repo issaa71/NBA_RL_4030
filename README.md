@@ -14,7 +14,7 @@ An offline RL system that learns when to shoot and who to pass to in NBA possess
 
 > **The honest arc of this project:** the RL agent was scored on a circular proxy (see the caveat below);
 > a forensic audit proved it carries no real shot-outcome signal; and a re-segmentation of the raw tracking
-> produced a **verified, calibrated shot-quality model (AUC 0.665 deployable / 0.729 best)** that replaces
+> produced a **verified, calibrated shot-quality model (AUC 0.672 deployable / 0.733 best)** that replaces
 > it. See [The repaired model](#the-repaired-model--a-real-verified-shot-quality-model-the-constructive-payoff),
 > `MODEL_CARD.md`, and `MODEL_V3_IMPROVEMENTS.md` (the research-driven gains).
 
@@ -74,8 +74,8 @@ re-derived shot clock) yields a **calibrated P(make) model that actually works**
 | model | log-loss | ECE | AUC |
 |---|---|---|---|
 | broken RL `pbrs_lr1e4` | 0.6876 | — | 0.502 *(coin flip)* |
-| **TRACK-ONLY** — tracking features only, no PBP text *(deployable)* | **0.6329** | **0.0064** | **0.665** |
-| **BEST** — + PBP true distance + **shot type** | **0.5950** | 0.0137 | **0.729** |
+| **TRACK-ONLY** — tracking only (incl. team spacing), no PBP text *(deployable)* | **0.6283** | **0.0077** | **0.672** |
+| **BEST** — + PBP true distance + **shot type** | **0.5909** | 0.0126 | **0.733** |
 
 **Verified:** every feature group is significant (paired game-level bootstrap); a shuffled-label control
 collapses to AUC ~0.50 (the gains are genuine, not leakage — critical for the shot-type jump); a

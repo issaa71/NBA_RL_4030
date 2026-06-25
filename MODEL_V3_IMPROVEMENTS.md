@@ -1,5 +1,10 @@
 # Shot-quality model — research-driven v3 improvements
 
+> **v4 (current):** team-spacing features (offensive convex-hull, paint congestion, def/off spread —
+> Sliz 2017) added another **+0.007 AUC** (paired-bootstrap significant) → final **TRACK 0.672 / BEST 0.733**,
+> plus the NBA-team analytics and SOTA model selection. See `NBA_SHOT_QUALITY_REPORT.md`. This doc records
+> the v3 (shot-type + kinematic) step below.
+
 **Result: TRACK-ONLY 0.647 → 0.665, BEST 0.672 → 0.729 AUC (held-out), both verified.** Driven by a
 literature review + repo audit, an exhaustive A/B search, and a full re-verification. This supersedes the
 v2 numbers in `MODEL_CARD.md` / `SHOT_QUALITY_VERIFICATION.md` (which remain valid for the v1→v2 audit).

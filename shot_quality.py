@@ -68,6 +68,25 @@ def pbp_shot_type():
     return _PBP_TYPE
 
 
+# team-spacing / teamwork features (tracking-derived; A/B-verified +0.007 AUC). Lazy join from
+# spacing.pkl (regenerable via spacing_features.py), keyed by (game, eventnum).
+SPACING_PKL = os.path.join(REPO, "eval_cache", "spacing.pkl")
+SPACING_FEATS = ["off_hull", "def_hull", "nn_teammate", "mean_spacing", "n_def_paint", "n_off_paint", "def_to_off_ratio"]
+_SPACING = None
+
+
+def spacing_map():
+    global _SPACING
+    if _SPACING is None:
+        _SPACING = {}
+        try:
+            for r in pickle.load(open(SPACING_PKL, "rb")):
+                _SPACING[(int(r["game"]), r["eventnum"])] = r
+        except Exception:
+            _SPACING = {}
+    return _SPACING
+
+
 def dbin(d):
     for i in range(len(BINS) - 1):
         if BINS[i] <= d < BINS[i + 1]:
@@ -101,6 +120,7 @@ TRACK_FEATURES = [
     "td", "is3_geom", "angle", "contest", "ndef4", "ndef6",
     "cangle", "lane", "speed", "stb", "closing", "sc", "gc", "period",
     "touch_time", "n_dribbles", "catch_shoot", "max_speed_pre", "contest_med", "contest_min_pre", "help_def",
+    "off_hull", "def_hull", "nn_teammate", "mean_spacing", "n_def_paint", "n_off_paint", "def_to_off_ratio",
 ]
 PBP_FEATURES = ["pd", "is3", "shot_type"]   # best-possible model only; shot_type is the big lever
 CAT_FEATURES = {"shot_type"}                 # native HistGBM categorical
@@ -150,6 +170,19 @@ def featurize_row(row):
         except Exception:
             st = 9
     f["shot_type"] = float(st)
+    # team-spacing (tracking): from the row if present, else lazy-join from spacing.pkl by (game,eventnum)
+    sp = {k: row.get(k) for k in SPACING_FEATS} if (row.get("off_hull") is not None) else None
+    if sp is None:
+        g, evn = row.get("game"), row.get("eventnum")
+        try:
+            sp = spacing_map().get((int(g), int(evn))) if g is not None and evn is not None else None
+        except Exception:
+            sp = None
+    sp = sp or {}
+    _cl = {"off_hull": (0, 2000), "def_hull": (0, 2000), "nn_teammate": (0, 50), "mean_spacing": (0, 50),
+           "n_def_paint": (0, 5), "n_off_paint": (0, 5), "def_to_off_ratio": (0, 5)}
+    for k in SPACING_FEATS:
+        f[k] = _clip(_g(sp, k), *_cl[k])
     return f
 
 
@@ -242,12 +275,14 @@ def main(save=False):
 
     # ---- incremental ablation: tracking-only (v2 -> v3), then PBP-anchored, then shot_type (the big lever) ----
     V2_TRACK = ["td", "is3_geom", "angle", "contest", "ndef4", "ndef6", "cangle", "lane", "speed", "stb", "closing", "sc", "gc", "period"]
+    V3_KIN = V2_TRACK + ["touch_time", "n_dribbles", "catch_shoot", "max_speed_pre", "contest_med", "contest_min_pre", "help_def"]
     sets = {
         "loc(track_dist+is3geom)":        ["td", "is3_geom"],
         "  +contest/lane":                ["td", "is3_geom", "angle", "contest", "ndef4", "ndef6", "cangle", "lane"],
         "  +velocity":                    ["td", "is3_geom", "angle", "contest", "ndef4", "ndef6", "cangle", "lane", "speed", "stb", "closing"],
         "v2 TRACK (+clock)":              V2_TRACK,
-        "TRACK-ONLY (all+clock)":         TRACK_FEATURES,                       # v3 deployable (adds touch/contest_med/help)
+        "  +kinematic (touch/contest_med)": V3_KIN,                             # touch-time / median-contest / help
+        "TRACK-ONLY (all+clock)":         TRACK_FEATURES,                       # v4 deployable (+ team spacing)
         "BEST (track+PBP dist/is3)":      TRACK_FEATURES + ["pd", "is3"],       # + true distance
         "BEST + shot_type":               TRACK_FEATURES + PBP_FEATURES,        # + shot type = the big lever
     }

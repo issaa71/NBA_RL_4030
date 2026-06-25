@@ -1,11 +1,13 @@
 # HANDOFF — next session (start here)
 
-> **v3 UPDATE (session 4): research-driven improvement — TRACK 0.647 → 0.665, BEST 0.672 → 0.729 AUC,
-> both verified (leakage-genuine, split-robust, calibrated; BEST fixes the floater soft spot).** Driven by
-> a shot-quality literature review + repo audit + exhaustive A/B search: **shot type** (PBP
-> `EVENTMSGACTIONTYPE`) is the big lever; touch-time / median-contest / help-defender lift the deployable
-> model; a skill prior was tested and rejected. Full record: **`MODEL_V3_IMPROVEMENTS.md`**. The numbers in
-> §0/§3 below are the session-3 (v2) baseline this improved on.
+> **UPDATE (session 4): research-driven improvement → TRACK 0.647 → 0.672, BEST 0.672 → 0.733 AUC,**
+> all verified (leakage-genuine, split-robust, calibrated; floater soft spot fixed). Driven by a cited
+> shot-quality literature review + SOTA model selection (CatBoost/XGB/LGBM/HistGBM + Optuna; learner not
+> the bottleneck) + an exhaustive A/B feature search: **shot type** (PBP `EVENTMSGACTIONTYPE`) is the big
+> lever (+0.047); **team-spacing** features (+0.007, Sliz 2017); touch-time/median-contest/help-defender
+> (+0.018); skill prior tested and rejected. Plus **NBA-team analytics** (shot-making/EFG+, shot-selection,
+> defensive impact — face-validated). Full record: **`NBA_SHOT_QUALITY_REPORT.md`** + `MODEL_V3_IMPROVEMENTS.md`.
+> The §0/§3 numbers below are the earlier (v2) baseline this improved on.
 
 **Written 2026-06-24 (session 3). This supersedes `NEXT_SESSION_HANDOFF.md` as the entry point.**
 Everything below was produced firsthand and committed to branch `outcome-grounded-eval`

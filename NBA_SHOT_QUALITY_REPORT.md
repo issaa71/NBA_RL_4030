@@ -11,9 +11,9 @@ where its honest limits are.
 ## 1. Executive summary
 
 - **Model:** P(make | pre-shot state) from raw optical tracking + play-by-play. Two variants:
-  **TRACK-ONLY** (21 tracking features, no PBP text — deployable to any tracking stream) at **AUC 0.665**,
-  and **BEST** (+ true distance + shot type) at **AUC 0.729**, on held-out games (real `shot_made`).
-  Both calibrated (held-out ECE 0.006 / 0.014).
+  **TRACK-ONLY** (28 tracking features, no PBP text — deployable to any tracking stream) at **AUC 0.672**,
+  and **BEST** (+ true distance + shot type) at **AUC 0.733**, on held-out games (real `shot_made`).
+  Both calibrated (held-out ECE 0.008 / 0.013).
 - **Where it stands:** competitive with / above public same-season tracking baselines, and on the
   **model-family axis it is already at tabular SOTA** (gradient boosting beats deep nets on medium tabular
   data — Grinsztajn et al., NeurIPS 2022). The realistic ceiling on 2015-16 *dot* tracking is ~0.74–0.76;
@@ -32,8 +32,8 @@ Almost no academic NBA shot-make paper reports AUC — most report **accuracy** 
 
 | model | features | data | reported | source |
 |---|---|---|---|---|
-| **ours (BEST)** | tracking + true dist + shot type | 2015-16 SportVU, held-out | **AUC 0.729 / acc ~0.68 / ll 0.595** | this work |
-| **ours (TRACK-ONLY)** | tracking only | 2015-16 SportVU, held-out | **AUC 0.665 / ll 0.633** | this work |
+| **ours (BEST)** | tracking + true dist + shot type | 2015-16 SportVU, held-out | **AUC 0.733 / ll 0.591** | this work |
+| **ours (TRACK-ONLY)** | tracking only (incl. team spacing) | 2015-16 SportVU, held-out | **AUC 0.672 / ll 0.628** | this work |
 | Meehan (CS229 2017) | dist, def-dist, touch time, dribbles, clocks | 2014-15 shot logs | acc 0.68 (XGBoost, best) | cs229 5132133 |
 | Berkeley SA | positional tracking | 2015-16 (Blazers only) | acc 0.562, F1 0.51 (logistic) | berkeley nba-shot-eval |
 | hwchase17 | dist, def-dist, shot type, touch time | SportVU | acc ~0.65 (RF) | hwchase17 sportvu |
@@ -56,9 +56,12 @@ bootstrap CIs.
 (`EVENTMSGACTIONTYPE`: jumper/layup/dunk/floater/fadeaway/…), nearest-defender contest, **median defender
 distance over the pre-shot window** (Sliz 2017), help-defender distance, contest angle, lane occupancy,
 **touch time / dribbles / catch-and-shoot** (the canonical catch-vs-pull-up signal — Chang 2014, Cervone),
-shooter speed + speed-to-basket, defender closing speed, peak speed, shot clock, game clock. A naive
-per-shooter skill prior was tested and **rejected** (hurt AUC and calibration); shot type is the single
-biggest lever (+0.047 AUC).
+shooter speed + speed-to-basket, defender closing speed, peak speed, shot clock, game clock, and
+**team-spacing / teamwork** (offensive convex-hull area, defender hull, nearest-teammate distance, paint
+congestion, defense/offense spread ratio — validating Sliz 2017 that teamwork features beat individual
+matchups: +0.007 AUC, paired-bootstrap significant). A naive per-shooter skill prior was tested and
+**rejected** (hurt AUC and calibration). Biggest levers, in order: shot type (+0.047), team spacing
+(+0.007), the kinematic/contest tranche (touch-time, median-contest, help-defender; ~+0.018 combined).
 
 **Model selection (`sota_model.py`).** Four gradient-boosting libraries, each Optuna-tuned (25 trials, CV
 log-loss) with OOF isotonic/sigmoid calibration, + a 4-model average ensemble, on the SAME held-out games:
@@ -73,7 +76,9 @@ et al. 2022: tuned GBDTs are at SOTA on medium tabular data, and beat deep nets)
 deployable set (+0.0037, paired-bootstrap SIG, native categorical handling for `shot_type`); the 4-model
 ensemble is marginally best on both (significant but small, ~+0.004, with slightly worse ECE). We **ship the
 calibrated HistGBM** (within 0.004 of the best, simpler, better-calibrated, drives all the analytics) and
-document the comparison — the remaining gap to the frontier is **features/sensor, not the model**.
+document the comparison — the remaining gap to the frontier is **features/sensor, not the model**. (The
+table is on the pre-spacing feature set; the team-spacing features added afterward lift the shipped model to
+the final TRACK 0.672 / BEST 0.733 — a bigger gain than the library choice, reinforcing "features > learner".)
 
 **Verification (all held-out).** Every feature group is paired-bootstrap significant; a **shuffled-label
 leakage control collapses to AUC ~0.50** (the 0.729 is genuine signal, not shot type leaking the outcome);
