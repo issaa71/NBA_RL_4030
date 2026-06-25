@@ -33,12 +33,39 @@ from sklearn.model_selection import cross_val_score
 import evaluate_outcomes as E
 from evaluate_outcomes import evaluate_predictors, FIG_DIR
 
-RESEG_V2 = os.path.join(REPO, "eval_cache", "reseg_shots_v2.pkl")
+RESEG = os.path.join(REPO, "eval_cache", "reseg_shots_v3.pkl")   # v3: v2 features + touch/contest_med/help/etc
+RESEG_V2 = RESEG  # back-compat alias
 SHOT_TABLE = os.path.join(REPO, "eval_cache", "shot_table.npz")
 ARTIFACT = os.path.join(REPO, "eval_cache", "shot_quality_model.pkl")
+PBP = os.path.join(REPO, "pbp_2015_16.csv")
 
 LEFT_BX, RIGHT_BX = 5.25, 88.75
 BINS = [0, 3, 6, 10, 14, 18, 22, 24, 27, 100]
+
+# EVENTMSGACTIONTYPE -> coarse shot-type bucket (the single biggest make-rate prior; recorded on makes AND
+# misses, so NOT leaky -- verified shuffled-label control collapses to 0.5). 0..8 + 9=other.
+TYPE_BUCKET = {1: 0, 79: 1, 80: 2, 63: 3, 47: 3, 58: 3, 86: 2, 5: 4, 42: 4, 6: 4, 41: 4, 44: 4, 99: 4,
+               78: 5, 74: 5, 75: 5, 76: 5, 3: 6, 96: 6, 7: 7, 9: 7, 50: 7, 51: 7, 52: 7, 97: 8, 72: 8, 73: 8}
+_PBP_TYPE = None
+
+
+def pbp_shot_type():
+    """Lazy {(game_int, eventnum): bucket} from PBP EVENTMSGACTIONTYPE (a PBP-join feature, like pd/is3)."""
+    global _PBP_TYPE
+    if _PBP_TYPE is None:
+        import csv
+        csv.field_size_limit(10 ** 7)
+        _PBP_TYPE = {}
+        with open(PBP, newline="") as f:
+            for row in csv.DictReader(f):
+                if row.get("EVENTMSGTYPE") not in ("1", "2"):
+                    continue
+                try:
+                    g = int(row["GAME_ID"]); evn = int(row["EVENTNUM"]); at = int(row.get("EVENTMSGACTIONTYPE") or -1)
+                except Exception:
+                    continue
+                _PBP_TYPE[(g, evn)] = TYPE_BUCKET.get(at, 9)
+    return _PBP_TYPE
 
 
 def dbin(d):
@@ -68,11 +95,15 @@ def _g(row, k):
     return float(v) if v is not None else np.nan
 
 
+# v2 tracking features + v3 additions (touch time / catch-and-shoot, median contest over the pre-shot
+# window, help-defender distance, peak speed) — all A/B-verified to add significant value.
 TRACK_FEATURES = [
     "td", "is3_geom", "angle", "contest", "ndef4", "ndef6",
     "cangle", "lane", "speed", "stb", "closing", "sc", "gc", "period",
+    "touch_time", "n_dribbles", "catch_shoot", "max_speed_pre", "contest_med", "contest_min_pre", "help_def",
 ]
-PBP_FEATURES = ["pd", "is3"]   # additional (best-possible model only)
+PBP_FEATURES = ["pd", "is3", "shot_type"]   # best-possible model only; shot_type is the big lever
+CAT_FEATURES = {"shot_type"}                 # native HistGBM categorical
 
 
 def _clip(v, lo, hi):
@@ -102,6 +133,23 @@ def featurize_row(row):
     f["period"] = _g(row, "period")
     f["pd"] = _g(row, "pbp_dist")
     f["is3"] = _g(row, "is3")
+    # v3 additions (tracking)
+    f["touch_time"] = _clip(_g(row, "touch_time"), 0.0, 8.0)
+    f["n_dribbles"] = _clip(_g(row, "n_dribbles"), 0.0, 20.0)
+    f["catch_shoot"] = _g(row, "catch_shoot")
+    f["max_speed_pre"] = _clip(_g(row, "max_speed_pre"), 0.0, 30.0)
+    f["contest_med"] = _clip(_g(row, "contest_med"), 0.0, 40.0)
+    f["contest_min_pre"] = _clip(_g(row, "contest_min_pre"), 0.0, 40.0)
+    f["help_def"] = _clip(_g(row, "help_def_dist"), 0.0, 40.0)
+    # shot_type: PBP EVENTMSGACTIONTYPE bucket (best variant only); 9=other when no PBP match (synthetic)
+    st = row.get("shot_type")
+    if st is None:
+        g, evn = row.get("game"), row.get("eventnum")
+        try:
+            st = pbp_shot_type().get((int(g), int(evn)), 9) if g is not None and evn is not None else 9
+        except Exception:
+            st = 9
+    f["shot_type"] = float(st)
     return f
 
 
@@ -138,13 +186,15 @@ def matrix(rows, names, skill_fn=None):
     return np.column_stack(cols)
 
 
-def best_calibrated(Xtr, ytr, seed=42):
-    """HistGBM, calibration method (sigmoid/isotonic) picked by 3-fold CV log-loss on train."""
+def best_calibrated(Xtr, ytr, seed=42, cat_idx=None):
+    """HistGBM, calibration method (sigmoid/isotonic) picked by 3-fold CV log-loss on train.
+    cat_idx: column indices to treat as native categoricals (e.g. shot_type)."""
     def mk():
+        kw = {"categorical_features": cat_idx} if cat_idx else {}
         return HistGradientBoostingClassifier(
             max_iter=300, learning_rate=0.05, max_leaf_nodes=31, min_samples_leaf=80,
             l2_regularization=1.0, early_stopping=True, validation_fraction=0.12,
-            n_iter_no_change=25, random_state=seed)
+            n_iter_no_change=25, random_state=seed, **kw)
     best = None; best_ll = np.inf; best_method = None
     for method in ("sigmoid", "isotonic"):
         clf = CalibratedClassifierCV(mk(), method=method, cv=3)
@@ -155,6 +205,11 @@ def best_calibrated(Xtr, ytr, seed=42):
     final = CalibratedClassifierCV(mk(), method=best_method, cv=5)
     final.fit(Xtr, ytr)
     return final, best_method, best_ll
+
+
+def cat_idx_for(names):
+    idx = [i for i, n in enumerate(names) if n in CAT_FEATURES]
+    return idx or None
 
 
 def load_split():
@@ -181,19 +236,20 @@ def main(save=False):
 
     def fit_eval(names):
         Xtr = matrix(tr, names, skill_fn); Xte = matrix(te, names, skill_fn)
-        model, method, cvll = best_calibrated(Xtr, ytr)
+        model, method, cvll = best_calibrated(Xtr, ytr, cat_idx=cat_idx_for(names))
         p = model.predict_proba(Xte)[:, 1]
         return p, model, method
 
-    # ---- incremental ablation: tracking-only, then the PBP-anchored best ----
+    # ---- incremental ablation: tracking-only (v2 -> v3), then PBP-anchored, then shot_type (the big lever) ----
+    V2_TRACK = ["td", "is3_geom", "angle", "contest", "ndef4", "ndef6", "cangle", "lane", "speed", "stb", "closing", "sc", "gc", "period"]
     sets = {
         "loc(track_dist+is3geom)":        ["td", "is3_geom"],
-        "  +angle":                       ["td", "is3_geom", "angle"],
         "  +contest/lane":                ["td", "is3_geom", "angle", "contest", "ndef4", "ndef6", "cangle", "lane"],
         "  +velocity":                    ["td", "is3_geom", "angle", "contest", "ndef4", "ndef6", "cangle", "lane", "speed", "stb", "closing"],
-        "TRACK-ONLY (all+clock)":         TRACK_FEATURES,
-        "BEST (track+PBP dist/is3)":      TRACK_FEATURES + PBP_FEATURES,
-        "BEST+skill":                     TRACK_FEATURES + PBP_FEATURES + ["skill"],
+        "v2 TRACK (+clock)":              V2_TRACK,
+        "TRACK-ONLY (all+clock)":         TRACK_FEATURES,                       # v3 deployable (adds touch/contest_med/help)
+        "BEST (track+PBP dist/is3)":      TRACK_FEATURES + ["pd", "is3"],       # + true distance
+        "BEST + shot_type":               TRACK_FEATURES + PBP_FEATURES,        # + shot type = the big lever
     }
     entries = {"base_rate": np.full(len(yte), base)}
     models = {}; methods = {}
@@ -261,7 +317,7 @@ def main(save=False):
                "point": res["point"], "ci": res["ci"],
                "shuffled_auc": {"mean": float(np.mean(sh_aucs)), "vals": [float(x) for x in sh_aucs]},
                "track_auc": float(real_auc),
-               "best_auc": float(res["point"]["BEST (track+PBP dist/is3)"]["auc"]),
+               "best_auc": float(res["point"]["BEST + shot_type"]["auc"]),
                "perm_importance": {nm: d for nm, d in imps},
                "calibration_methods": methods}
     with open(os.path.join(REPO, "eval_cache", "shot_quality_results.json"), "w") as f:
@@ -272,13 +328,13 @@ def main(save=False):
         # persist the TRACK-ONLY deployable model (refit on train+test? NO — keep held-out integrity:
         # ship the train-fit model + record test metrics as the honest held-out estimate).
         mdl_to, names_to = models["TRACK-ONLY (all+clock)"]
-        mdl_best, names_best = models["BEST (track+PBP dist/is3)"]
+        mdl_best, names_best = models["BEST + shot_type"]   # ship the shot_type best model
         art = {
             "track_model": mdl_to, "track_features": names_to,
             "best_model": mdl_best, "best_features": names_best,
-            "calibration": {"track": methods["TRACK-ONLY (all+clock)"], "best": methods["BEST (track+PBP dist/is3)"]},
+            "calibration": {"track": methods["TRACK-ONLY (all+clock)"], "best": methods["BEST + shot_type"]},
             "test_metrics_track": res["point"]["TRACK-ONLY (all+clock)"],
-            "test_metrics_best": res["point"]["BEST (track+PBP dist/is3)"],
+            "test_metrics_best": res["point"]["BEST + shot_type"],
             "base_rate": base, "n_train": len(tr), "n_test": len(te),
             "feature_order_help": "use featurize_row() + matrix(rows, features) from shot_quality.py",
         }

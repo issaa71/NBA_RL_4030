@@ -17,15 +17,16 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 import shot_quality as SQ
 import evaluate_outcomes as E
 
-RESEG = os.path.join(REPO, "eval_cache", "reseg_shots_v2.pkl")
+RESEG = SQ.RESEG  # reseg_shots_v3.pkl (v2 features + v3 additions)
 
 
 def fit_auc(tr_rows, te_rows, feats):
     Xtr = SQ.matrix(tr_rows, feats); ytr = np.array([r["made"] for r in tr_rows], int)
     Xte = SQ.matrix(te_rows, feats); yte = np.array([r["made"] for r in te_rows], int)
+    cat = SQ.cat_idx_for(feats)
     m = HistGradientBoostingClassifier(max_iter=300, learning_rate=0.05, max_leaf_nodes=31,
         min_samples_leaf=80, l2_regularization=1.0, early_stopping=True, validation_fraction=0.12,
-        n_iter_no_change=25, random_state=0)
+        n_iter_no_change=25, random_state=0, **({"categorical_features": cat} if cat else {}))
     m.fit(Xtr, ytr)
     p = m.predict_proba(Xte)[:, 1]
     return E.m_auc(yte, p), E.m_logloss(yte, p)

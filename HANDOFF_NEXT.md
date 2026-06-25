@@ -1,5 +1,12 @@
 # HANDOFF — next session (start here)
 
+> **v3 UPDATE (session 4): research-driven improvement — TRACK 0.647 → 0.665, BEST 0.672 → 0.729 AUC,
+> both verified (leakage-genuine, split-robust, calibrated; BEST fixes the floater soft spot).** Driven by
+> a shot-quality literature review + repo audit + exhaustive A/B search: **shot type** (PBP
+> `EVENTMSGACTIONTYPE`) is the big lever; touch-time / median-contest / help-defender lift the deployable
+> model; a skill prior was tested and rejected. Full record: **`MODEL_V3_IMPROVEMENTS.md`**. The numbers in
+> §0/§3 below are the session-3 (v2) baseline this improved on.
+
 **Written 2026-06-24 (session 3). This supersedes `NEXT_SESSION_HANDOFF.md` as the entry point.**
 Everything below was produced firsthand and committed to branch `outcome-grounded-eval`
 (**not pushed, not deployed**). Numbers are reproducible from the scripts + caches noted.

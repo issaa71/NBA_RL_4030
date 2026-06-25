@@ -23,7 +23,8 @@ from matplotlib.patches import Circle, Arc, Rectangle
 
 import shot_features as SF
 from shot_features import frame_players
-from resegment_v2 import build_pbp_index, load_game_from_7z, reseg_game, DATA_DIR
+from resegment_v2 import build_pbp_index, load_game_from_7z, DATA_DIR
+from resegment_v3 import reseg_game_v3 as reseg_game  # v3 rows (touch_time, contest_med, help_def, ...)
 from shot_trace import localize
 import predict_shot_quality as P
 

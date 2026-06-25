@@ -18,8 +18,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle, Rectangle, Arc
 
-from resegment_v2 import (build_pbp_index, load_game_from_7z, reseg_game, _frame_players,
+from resegment_v2 import (build_pbp_index, load_game_from_7z, _frame_players,
                           nearer_basket, LEFT_BASKET, RIGHT_BASKET, DATA_DIR)
+from resegment_v3 import reseg_game_v3 as reseg_game  # v3 rows
 import predict_shot_quality as P
 
 

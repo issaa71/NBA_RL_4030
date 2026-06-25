@@ -3,31 +3,35 @@
 **Status:** verified on held-out games (real `shot_made`), branch `outcome-grounded-eval`.
 **Supersedes:** the broken RL/EPSA pipeline (`pbrs_lr1e4`, AUC 0.502 ≈ coin flip).
 **Artifact:** `eval_cache/shot_quality_model.pkl` · **Train/score code:** `shot_quality.py`, `predict_shot_quality.py`
+**v3 (current):** research-driven improvement — TRACK 0.665 / BEST 0.729; see `MODEL_V3_IMPROVEMENTS.md`
+for the literature review, A/B search, and verification. (§2–§5 below describe the shared
+architecture/verification approach; the v3 doc carries the current numbers and the shot-type lever.)
 
 ---
 
 ## 1. What it is
 
 A calibrated model of **P(make | pre-shot state)** for NBA field-goal attempts, trained on raw SportVU
-tracking re-segmented with correct shot attribution (`resegment_v2.py`). It scores shot **quality given a
-shot is taken** — see the scope note in §4: shot *detection* (which event, the release frame, the shooter)
-is play-by-play-driven; the model's **feature values** are what's tracking-only. Two variants ship in one
-artifact:
+tracking re-segmented with correct shot attribution (`resegment_v2.py` → `resegment_v3.py`). It scores shot
+**quality given a shot is taken** — see the scope note in §4: shot *detection* (which event, the release
+frame, the shooter) is play-by-play-driven; the deployable model's **feature values** are tracking-only.
+Two variants ship in one artifact:
 
 | variant | feature values | use | AUC | log-loss | Brier | ECE |
 |---|---|---|---|---|---|---|
-| **TRACK-ONLY** (tracking-only features) | 14 tracking-derived features, **no PBP text** | score quality of a detected shot from tracking alone (web demo) | **0.647** | 0.6432 | 0.2262 | 0.0085 |
-| **BEST** (scientific ceiling) | the 14 + PBP true distance + is_3 | best achievable estimate | **0.671** | 0.6289 | 0.2199 | 0.0109 |
+| **TRACK-ONLY** (tracking-only features) | 21 tracking-derived features, **no PBP text** | score quality of a detected shot from tracking alone (web demo) | **0.665** | 0.6329 | 0.2262 | 0.0064 |
+| **BEST** (scientific ceiling) | + PBP true distance, is_3, **shot type** | best achievable estimate | **0.729** | 0.5950 | 0.2052 | 0.0137 |
 
 Held-out test = **12,551 shots across 126 games** (the env's sorted-tail split, the exact games the RL
 model was scored on), realized FG% 43.9%. Both variants are **calibrated** (HistGradientBoosting +
-`CalibratedClassifierCV`; method picked by CV log-loss — sigmoid for TRACK-ONLY, isotonic for BEST) and
-span ~0.06 → ~0.92 predicted make-probability while tracking the calibration diagonal.
+`CalibratedClassifierCV`; method picked by CV log-loss — sigmoid for TRACK-ONLY, isotonic for BEST).
 
-**Reference points on the identical metric:** base-rate constant AUC 0.500 (log-loss 0.6857); broken RL
-`pbrs_lr1e4` AUC 0.502 (ties the constant); prior session's best repaired model AUC 0.636. The deployable
-TRACK-ONLY model (0.647) already passes the prior ceiling **without** PBP text; BEST reaches 0.671, in the
-realistic 0.62–0.68 band for NBA shot-quality models.
+**Reference points on the identical metric:** base-rate constant AUC 0.500; broken RL `pbrs_lr1e4` AUC
+0.502 (ties the constant); the v2 model AUC 0.647/0.671. The deployable **TRACK-ONLY model (0.665)** adds
+touch-time / median-contest / help-defender features; **BEST (0.729)** adds the PBP shot-type label (the
+single biggest lever) — above the typical 0.65–0.70 band *because* it uses the scorer's shot-type label +
+true distance, with the leakage control confirming it's genuine (shuffled-label → 0.495). See
+`MODEL_V3_IMPROVEMENTS.md`.
 
 ## 2. Features
 

@@ -26,7 +26,8 @@ from matplotlib.patches import Circle, Rectangle, Arc
 
 import shot_features as SF
 from shot_features import frame_players, nearer_basket
-from resegment_v2 import build_pbp_index, load_game_from_7z, reseg_game, DATA_DIR
+from resegment_v2 import build_pbp_index, load_game_from_7z, DATA_DIR
+from resegment_v3 import reseg_game_v3 as reseg_game  # v3 rows (touch_time, contest_med, help_def, ...)
 import shot_quality as SQ
 import predict_shot_quality as P
 

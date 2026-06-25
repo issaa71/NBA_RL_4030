@@ -52,21 +52,22 @@ def main():
     steps = [
         ("base rate", 0.500, "#bbbbbb"),
         ("broken RL\n(pbrs_lr1e4)", 0.502, "#d9534f"),
-        ("track-dist\n+is3", pt_pts["loc(track_dist+is3geom)"]["auc"], "#7fa8d0"),
-        ("+contest\n/lane", pt_pts["+contest/lane"]["auc"], "#5b8cc0"),
-        ("+velocity", pt_pts["+velocity"]["auc"], "#3f72ab"),
+        ("track-dist\n+is3", pt_pts["loc(track_dist+is3geom)"]["auc"], "#9ab8d8"),
+        ("+contest\n/lane", pt_pts["+contest/lane"]["auc"], "#7fa8d0"),
+        ("+velocity", pt_pts["+velocity"]["auc"], "#5b8cc0"),
         ("TRACK-ONLY\n(deployable)", pt_pts["TRACK-ONLY (all+clock)"]["auc"], "#2c5f8a"),
-        ("BEST\n(+PBP dist)", pt_pts["BEST (track+PBP dist/is3)"]["auc"], "#1f4e79"),
+        ("BEST\n(+PBP dist)", pt_pts["BEST (track+PBP dist/is3)"]["auc"], "#244e74"),
+        ("BEST\n+ shot type", pt_pts["BEST + shot_type"]["auc"], "#1f4e79"),
     ]
     labels = [s[0] for s in steps]; vals = [s[1] for s in steps]; cols = [s[2] for s in steps]
     bars = axA.bar(range(len(steps)), vals, color=cols, edgecolor="black", linewidth=0.6)
     for i, v in enumerate(vals):
-        axA.text(i, v + 0.003, f"{v:.3f}", ha="center", va="bottom", fontsize=8.5, fontweight="bold")
+        axA.text(i, v + 0.004, f"{v:.3f}", ha="center", va="bottom", fontsize=8, fontweight="bold")
     axA.axhline(0.636, ls="--", color="#888", lw=1.2)
-    axA.text(len(steps) - 0.5, 0.638, "prior session 0.636", ha="right", va="bottom", fontsize=8, color="#555")
-    axA.set_xticks(range(len(steps))); axA.set_xticklabels(labels, fontsize=7.5)
-    axA.set_ylim(0.49, 0.70); axA.set_ylabel("AUC (held-out games, real shot_made)")
-    axA.set_title("A. Repaired model recovers — and passes — the ceiling", fontsize=10.5, fontweight="bold")
+    axA.text(len(steps) - 0.5, 0.642, "prior session 0.636", ha="right", va="bottom", fontsize=7.5, color="#555")
+    axA.set_xticks(range(len(steps))); axA.set_xticklabels(labels, fontsize=7)
+    axA.set_ylim(0.49, 0.75); axA.set_ylabel("AUC (held-out games, real shot_made)")
+    axA.set_title("A. Repaired model recovers the ceiling — and shot type passes it", fontsize=10, fontweight="bold")
     axA.grid(axis="y", alpha=0.3)
 
     # ---------- Panel B: reliability ----------

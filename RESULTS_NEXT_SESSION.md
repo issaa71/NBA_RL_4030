@@ -356,6 +356,28 @@ bootstrap):
 
 ---
 
+## STEP F — research-driven improvement (session 4) `[on-branch]` ✅ — full record in `MODEL_V3_IMPROVEMENTS.md`
+
+A shot-quality **literature review** (Chang 2014 ESQ/EFG+; ShotQuality) + repo audit + **exhaustive A/B
+search** (`improve.py`) found and verified genuine gains over the Step-E model (0.647/0.671):
+
+| model | AUC | log-loss | ECE | note |
+|---|---|---|---|---|
+| v3 **TRACK-ONLY** (deployable) | **0.665** | 0.6329 | 0.0064 | +touch-time / median-contest / help-defender (tracking) |
+| v3 **BEST + shot type** | **0.729** | 0.5950 | 0.0137 | + PBP `EVENTMSGACTIONTYPE` (the biggest lever) + true distance |
+
+- **Shot type** (jumper/layup/dunk/fadeaway/…; recorded on makes AND misses → not leaky) lifts BEST
+  +0.047; touch-time + speed + median-contest lift TRACK +0.018; **skill prior and monotonic constraints
+  tested and rejected** (skill hurts AUC + ECE).
+- **Verified:** leakage control collapses to 0.495/0.503 (genuine, not shot_type leaking the outcome);
+  split-robust (TRACK 0.658±0.002, BEST 0.717±0.003); **shot type FIXES the floater soft spot** in BEST
+  (paint 4–8 ft 37.7% pred vs 36.7% actual); corner-3 > above-break-3 still holds; per-shooter r 0.51.
+- Pipeline: `resegment_v3.py` → `improve.py` → `shot_quality.py --save` (now the v3 canonical). The 0.729
+  is a PBP-conditioned scientific ceiling (uses the scorer's shot-type label); the **deployable model is
+  TRACK-ONLY 0.665**. Deployability (shooter-id cost) re-derivation for v3 is pending (`autonomous_detect`).
+
+---
+
 ## FOR HUMAN REVIEW — what's left
 
 1. **Re-segmentation + model: DONE** — the SHOT table is rebuilt with rich tracking features

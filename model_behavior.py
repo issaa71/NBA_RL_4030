@@ -24,6 +24,8 @@ import shot_quality as SQ
 import predict_shot_quality as P
 from evaluate_outcomes import FIG_DIR
 
+RES = json.load(open(os.path.join(REPO, "eval_cache", "shot_quality_results.json")))
+
 LEFT = (5.25, 25.0)
 
 
@@ -93,22 +95,21 @@ def main():
     axC.set_xlabel("nearest-defender distance (ft)"); axC.set_ylabel("P(make)")
     axC.set_title("C. Openness effect (19-ft shot)", fontsize=10, fontweight="bold"); axC.grid(alpha=0.3)
 
-    # ---- D: deployment ladder ----
+    # ---- D: AUC ladder (broken RL -> deployable -> best, v3) ----
     axD = fig.add_subplot(1, 4, 4)
-    auto = json.load(open(os.path.join(REPO, "eval_cache", "autonomous_results.json")))
+    pt = RES["point"]
     rng = [("broken RL", 0.502, "#d9534f"),
-           ("autonomous\n(tracking-only)", auto["deployed_auc_all"], "#e8a35c"),
-           ("correct-id\nsubset", auto["deployed_auc_idcorrect"], "#c8b84a"),
-           ("PBP-attributed\n(deployable)", 0.647, "#2c5f8a"),
-           ("BEST\n(+PBP dist)", 0.671, "#1f4e79")]
+           ("TRACK-ONLY\n(deployable)", pt["TRACK-ONLY (all+clock)"]["auc"], "#5b8cc0"),
+           ("BEST\n(+PBP dist)", pt["BEST (track+PBP dist/is3)"]["auc"], "#2c5f8a"),
+           ("BEST\n+ shot type", pt["BEST + shot_type"]["auc"], "#1f4e79")]
     labels = [r[0] for r in rng]; vals = [r[1] for r in rng]; cols = [r[2] for r in rng]
     axD.bar(range(len(rng)), vals, color=cols, edgecolor="black", lw=0.6)
     for i, v in enumerate(vals):
-        axD.text(i, v + 0.003, f"{v:.3f}", ha="center", va="bottom", fontsize=8.5, fontweight="bold")
+        axD.text(i, v + 0.004, f"{v:.3f}", ha="center", va="bottom", fontsize=8.5, fontweight="bold")
     axD.axhline(0.5, ls=":", color="#999", lw=1)
     axD.set_xticks(range(len(rng))); axD.set_xticklabels(labels, fontsize=7)
-    axD.set_ylim(0.49, 0.70); axD.set_ylabel("AUC (held-out, real shot_made)")
-    axD.set_title("D. Graceful degradation to full autonomy", fontsize=10, fontweight="bold")
+    axD.set_ylim(0.49, 0.75); axD.set_ylabel("AUC (held-out, real shot_made)")
+    axD.set_title("D. Broken RL → deployable → best (v3)", fontsize=10, fontweight="bold")
     axD.grid(axis="y", alpha=0.3)
 
     plt.tight_layout()
