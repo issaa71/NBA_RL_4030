@@ -65,6 +65,9 @@ and **dropped** (it worsens calibration to ECE 0.044).
   (median 1.63, corr 0.77, n=71,503); 3.78% of shots beyond 30 ft (PASS the <5% gate; vs 44% in the broken
   pipeline); re-derived shot clock has correct physics (FG% rises monotonically 39%→47% from late-clock to
   fresh-clock; 6.4% pinned at 24.0 vs the old 23.4%). `is3_geom` agrees with the PBP "3PT" call 89.7%.
+- **Behaves like basketball** (`model_behavior.py` → `shot_quality_behavior.png`): the learned
+  shot-quality map falls off radially from the rim with a 3-pt-line step, P(make) decreases monotonically
+  with distance, and rises with defender openness — sensible structure, not a black box.
 - **Adversarial multi-agent review (6 skeptics + judge):** verdict **SURVIVES_WITH_CORRECTIONS** — 5/6
   lenses (leakage, split, metrics, features, calibration) landed nothing and independently reproduced the
   exact headline numbers; the two minor wording corrections they did force are already applied here. See
@@ -104,6 +107,7 @@ venv/bin/python make_figures.py            # verdict_scripts/figures/shot_qualit
 venv/bin/python robustness_check.py        # split-robustness (6 random splits)
 venv/bin/python autonomous_detect.py run   # deployability: infer shooter from tracking (~130s)
 venv/bin/python autonomous_detect.py eval  # deployed AUC under tracking-inferred shooter
+venv/bin/python model_behavior.py          # shot-quality map + distance/openness curves + deploy ladder
 ```
 
 Environment: `./venv` (Python 3.14, sklearn 1.8, numpy 2.4). Raw SportVU `.7z` logs at
