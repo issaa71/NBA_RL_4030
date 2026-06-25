@@ -334,6 +334,12 @@ bootstrap):
   +0.145 gap, signal is genuine. **Permutation importance:** distance ≫ lane > shot-clock > contest ≈
   speed-to-basket > closing > speed.
 - Calibration spans ~0.06 → ~0.92 predicted while tracking the diagonal (Panel B of the deliverable figure).
+- **Split-robustness** (`robustness_check.py`): over 6 random game splits TRACK 0.641±0.002 / BEST
+  0.668±0.003 — the tail-split headline is representative, not a fluke.
+- **Deployability** (`autonomous_detect.py`): inferring the shooter from tracking alone (~60% acc, shot
+  timing still PBP-anchored) gives a fully-tracking-only deployed AUC **0.582** (0.625 on correctly-ID'd
+  shots) — still far above the broken RL 0.502; the 0.064 gap is almost entirely shooter-id error.
+  Fully-unsupervised shot DETECTION (timing) is harder future work.
 
 **Artifacts:** `eval_cache/shot_quality_model.pkl` (both variants + calibrators + held-out metrics),
 `predict_shot_quality.py` (inference, no train/serve skew — shares `featurize_row`), `MODEL_CARD.md`,

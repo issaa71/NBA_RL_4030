@@ -72,10 +72,15 @@ and **dropped** (it worsens calibration to ECE 0.044).
 
 ## 4. Intended use & limitations (do not over-claim)
 
-- **Scope:** scores the *quality* of a shot **given that a shot is taken**. Shot **detection** in the
-  training data used PBP (EVENTNUM + game clock) to localize each attempt; "TRACK-ONLY" refers to the
-  **features**, not to detecting that a shot occurred. A fully autonomous pipeline would add a
-  tracking-based shot detector. This is standard for shot-quality models.
+- **Scope:** scores the *quality* of a shot **given that a shot is taken**. Shot **detection +
+  attribution** in the training data used PBP (EVENTNUM + game clock + PLAYER1_ID); "TRACK-ONLY" refers to
+  the **feature values**, not to detecting/attributing the shot. **Measured deployment cost**
+  (`autonomous_detect.py`): inferring the shooter from tracking alone (~60% accurate) lowers the deployed
+  AUC 0.646 → **0.582** (0.625 on correctly-identified shots) — still far above the broken RL 0.502;
+  the gap is almost entirely shooter-id error. Fully-unsupervised shot detection (timing) is a further,
+  harder problem, left as documented future work. This is standard for shot-quality models.
+- **Robustness:** the AUC is split-invariant — over 6 random game splits TRACK-ONLY is 0.641 ± 0.002 and
+  BEST 0.668 ± 0.003 (`robustness_check.py`); the tail-split headline is representative, not a fluke.
 - AUC 0.646–0.671 is **good, not magic.** Make-probability is inherently noisy; the contest/clock/velocity
   gains are statistically significant but individually small (Δlog-loss ≈ 0.008 each).
 - The RL-vs-repaired comparison is over the **same games** but slightly different shot **subsets**
@@ -96,6 +101,9 @@ venv/bin/python resegment_v2.py run        # ~130s, 8 workers -> eval_cache/rese
 venv/bin/python shot_quality.py --save     # ablation + verification -> eval_cache/shot_quality_model.pkl
 venv/bin/python predict_shot_quality.py    # inference smoke test
 venv/bin/python make_figures.py            # verdict_scripts/figures/shot_quality_deliverable.png
+venv/bin/python robustness_check.py        # split-robustness (6 random splits)
+venv/bin/python autonomous_detect.py run   # deployability: infer shooter from tracking (~130s)
+venv/bin/python autonomous_detect.py eval  # deployed AUC under tracking-inferred shooter
 ```
 
 Environment: `./venv` (Python 3.14, sklearn 1.8, numpy 2.4). Raw SportVU `.7z` logs at

@@ -139,9 +139,11 @@ work:
    decision point, and regenerate `processed_possessions.pkl` with the **`<5% >30 ft` gate**. The
    shot-table rebuild + model are already done (`resegment_v2.py` is the reference implementation of the
    feature extraction to port). Re-run `evaluate_outcomes.py` to confirm the rebuilt features carry signal.
-2. **(Optional model headroom)** — a tracking-only shot DETECTOR + shooter identifier would make the
-   pipeline fully autonomous; quantify deployed AUC under detector error. Marginal feature headroom is
-   small (model is at the 0.62–0.68 ceiling).
+2. **(Optional) full autonomy** — the shooter-identifier cost is now **measured** (`autonomous_detect.py`:
+   tracking-inferred shooter ~60% acc → deployed AUC 0.582, 0.625 on correct IDs; see
+   `SHOT_QUALITY_VERIFICATION.md`). Remaining: better ball-possession tracking to lift shooter-id, and a
+   fully-**unsupervised** shot DETECTOR (timing without PBP) — a harder CV problem. Marginal feature
+   headroom is small (model is at the 0.62–0.68 ceiling).
 3. **Coordinated parity re-export** (`NEXT_SESSION_HANDOFF.md` §9) — feature values shift, so re-derive
    `src/engine/*.ts` in `~/Documents/nba-rl-sim` (branch `rebuild/game-viewer`), regenerate golden
    vectors + games, `npm test` (gates ≤1e-6 / ≤1e-4). **Must be human-reviewed; do not auto-deploy.**
@@ -187,6 +189,9 @@ venv/bin/python resegment_v2.py run         # E — ENHANCED re-seg (~130s, 8 wo
 venv/bin/python shot_quality.py --save      # E — best calibrated model (TRACK-ONLY 0.646 / BEST 0.671) + artifact
 venv/bin/python predict_shot_quality.py     # E — inference smoke test (loads the artifact)
 venv/bin/python make_figures.py             # E — 3-panel deliverable figure
+venv/bin/python robustness_check.py         # E — split-robustness (TRACK 0.641±0.002 / BEST 0.668±0.003)
+venv/bin/python autonomous_detect.py run    # E — infer shooter from tracking alone (~130s)
+venv/bin/python autonomous_detect.py eval   # E — deployed AUC under tracking-inferred shooter (0.582)
 ```
 
 ## 8. Key files (this session, committed)
@@ -194,11 +199,14 @@ venv/bin/python make_figures.py             # E — 3-panel deliverable figure
 ```
 # session 3 (the shipped model)
 resegment_v2.py             # E — enhanced raw .7z re-seg, rich reflection-immune features [probe|run], multiprocessed
+shot_features.py            # E — canonical release-frame feature formulas (shared by training + autonomous)
 shot_quality.py             # E — canonical featurizer + calibrated model + ablation/leakage/importance [--save]
 predict_shot_quality.py     # E — inference on the saved artifact (no train/serve skew)
+robustness_check.py         # E — split-robustness across random game splits
+autonomous_detect.py        # E — deployability: tracking-inferred shooter -> deployed AUC [probe|run|eval]
 make_figures.py             # E — 3-panel deliverable figure
 MODEL_CARD.md               # E — the shipped model: variants, features, metrics, use, limits
-SHOT_QUALITY_VERIFICATION.md# E — 6-skeptic adversarial pass + applied corrections
+SHOT_QUALITY_VERIFICATION.md# E — 6-skeptic adversarial pass + applied corrections + robustness + deployability
 # session 1-2 (the audit + first repaired model)
 evaluate_outcomes.py        # A — reusable outcome-grounded eval library + driver
 supervised_baselines.py     # B — supervised baselines (shot-quality, shoot-vs-continue, receiver)

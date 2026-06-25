@@ -50,3 +50,46 @@ score, and recompute metrics with the agent's *own* code — not trusting the pr
 - `geom_is3` ↔ PBP "3PT" disagree ~10% (release-point geometry vs official call); impact near the arc not
   isolated.
 - Verified on one 2015-16 season and one tail split; seasonal/split-robustness unverified.
+
+---
+
+## Follow-up: two of those open items, now closed
+
+### 1. Split-robustness (`robustness_check.py`) — the AUC is not a tail-split artifact
+
+The canonical head-to-head vs the RL model stays on the env's sorted-tail split (the split the RL model
+was scored on). Supplementing it with **6 random game-level 80/20 splits** (AUC is calibration-invariant,
+so raw HistGBM is fit):
+
+| | tail split | 6 random splits (mean ± sd) | range |
+|---|---|---|---|
+| TRACK-ONLY | 0.646 | **0.641 ± 0.002** | 0.637–0.643 |
+| BEST | 0.670 | **0.668 ± 0.003** | 0.663–0.672 |
+
+The result is essentially split-invariant; the tail-split headline is representative, sitting a hair
+above the random-split mean.
+
+### 2. Deployability — cost of a tracking-only shooter identifier, measured (`autonomous_detect.py`)
+
+The review flagged that a fully-autonomous tracking-only pipeline (which would need its own shot detector
+**and** shooter identifier) is unbuilt, so the deployed AUC was unquantified. This **quantifies the
+dominant component — the shooter identifier**. Shot *timing* stays PBP-anchored (knowing *when* a shot
+happened is reliable); the **shooter is inferred from tracking alone** (the player who comes nearest the
+ball in the ~2 s pre-arrival window — the last sustained ball-handler), the release is re-localized for
+that inferred shooter exactly as training does, and the 14 features are recomputed and scored.
+
+| scenario | shooter-id acc | deployed AUC | log-loss | ECE |
+|---|---|---|---|---|
+| PBP-attributed shooter (reference) | 100% | **0.646** | 0.6433 | 0.009 |
+| **tracking-inferred shooter — ALL** | 60.3% | **0.582** | 0.6823 | 0.052 |
+| └ shooter-id correct | — | **0.625** | 0.6554 | 0.015 |
+| └ shooter-id wrong | — | 0.528 | 0.7230 | 0.115 |
+
+(Held-out test games, 12,560 shots; window swept — shooter-id plateaus at ~61% for the nearest-ball
+heuristic.) Reading: on correctly-identified shots the model holds at **0.625**, near the 0.646 reference,
+so the **0.064 AUC deployment cost is almost entirely shooter-id error** — wrong-id shots drop to ~chance
+(0.528) because the features are computed for the wrong player. Even fully tracking-only, **0.582 still
+decisively beats the broken RL pipeline (0.502) and the base rate (0.500)** — the model degrades
+gracefully. Closing the gap needs ball-possession tracking (not a single-frame nearest-player rule);
+fully-**unsupervised** shot DETECTION (timing, without PBP) is a separate, harder CV problem left as
+documented future work. Reproduce: `venv/bin/python autonomous_detect.py run && … eval`.
