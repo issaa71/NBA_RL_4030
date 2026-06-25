@@ -60,9 +60,20 @@ shooter speed + speed-to-basket, defender closing speed, peak speed, shot clock,
 per-shooter skill prior was tested and **rejected** (hurt AUC and calibration); shot type is the single
 biggest lever (+0.047 AUC).
 
-**Model selection.** Gradient boosting (HistGradientBoosting / CatBoost / XGBoost / LightGBM), Optuna
-hyperparameter optimization to log-loss, isotonic/sigmoid calibration chosen by CV, and an ensemble. [SOTA
-comparison table — filled from `sota_model.py`.]
+**Model selection (`sota_model.py`).** Four gradient-boosting libraries, each Optuna-tuned (25 trials, CV
+log-loss) with OOF isotonic/sigmoid calibration, + a 4-model average ensemble, on the SAME held-out games:
+
+| feature set | HistGBM (shipped) | CatBoost | XGBoost | LightGBM | ensemble |
+|---|---|---|---|---|---|
+| TRACK-ONLY | 0.665 | **0.669** (+0.004 SIG) | 0.667 | 0.666 | **0.669** (+0.004 SIG) |
+| BEST | 0.729 | 0.731 | 0.730 | 0.729 | **0.732** (+0.003 SIG) |
+
+**All four libraries land within ~0.005 AUC** — confirming the *learner is not the bottleneck* (Grinsztajn
+et al. 2022: tuned GBDTs are at SOTA on medium tabular data, and beat deep nets). CatBoost edges the
+deployable set (+0.0037, paired-bootstrap SIG, native categorical handling for `shot_type`); the 4-model
+ensemble is marginally best on both (significant but small, ~+0.004, with slightly worse ECE). We **ship the
+calibrated HistGBM** (within 0.004 of the best, simpler, better-calibrated, drives all the analytics) and
+document the comparison — the remaining gap to the frontier is **features/sensor, not the model**.
 
 **Verification (all held-out).** Every feature group is paired-bootstrap significant; a **shuffled-label
 leakage control collapses to AUC ~0.50** (the 0.729 is genuine signal, not shot type leaking the outcome);
