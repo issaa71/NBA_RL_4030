@@ -1,0 +1,103 @@
+# Model Card — Repaired NBA Shot-Quality Model
+
+**Status:** verified on held-out games (real `shot_made`), branch `outcome-grounded-eval`.
+**Supersedes:** the broken RL/EPSA pipeline (`pbrs_lr1e4`, AUC 0.502 ≈ coin flip).
+**Artifact:** `eval_cache/shot_quality_model.pkl` · **Train/score code:** `shot_quality.py`, `predict_shot_quality.py`
+
+---
+
+## 1. What it is
+
+A calibrated model of **P(make | pre-shot state)** for NBA field-goal attempts, trained on raw SportVU
+tracking re-segmented with correct shot attribution (`resegment_v2.py`). It scores shot **quality given a
+shot is taken** — see the scope note in §4: shot *detection* (which event, the release frame, the shooter)
+is play-by-play-driven; the model's **feature values** are what's tracking-only. Two variants ship in one
+artifact:
+
+| variant | feature values | use | AUC | log-loss | Brier | ECE |
+|---|---|---|---|---|---|---|
+| **TRACK-ONLY** (tracking-only features) | 14 tracking-derived features, **no PBP text** | score quality of a detected shot from tracking alone (web demo) | **0.646** | 0.6433 | 0.2264 | 0.0089 |
+| **BEST** (scientific ceiling) | the 14 + PBP true distance + is_3 | best achievable estimate | **0.671** | 0.6263 | 0.2189 | 0.0117 |
+
+Held-out test = **12,551 shots across 126 games** (the env's sorted-tail split, the exact games the RL
+model was scored on), realized FG% 43.9%. Both variants are **calibrated** (HistGradientBoosting +
+`CalibratedClassifierCV`; method picked by CV log-loss — sigmoid for TRACK-ONLY, isotonic for BEST) and
+span ~0.06 → ~0.92 predicted make-probability while tracking the calibration diagonal.
+
+**Reference points on the identical metric:** base-rate constant AUC 0.500 (log-loss 0.6857); broken RL
+`pbrs_lr1e4` AUC 0.502 (ties the constant); prior session's best repaired model AUC 0.636. The deployable
+TRACK-ONLY model (0.646) already passes the prior ceiling **without** PBP text; BEST reaches 0.671, in the
+realistic 0.62–0.68 band for NBA shot-quality models.
+
+## 2. Features
+
+All tracking features are computed at the **release frame** (last ball-in-hands frame before the
+ball-at-rim arrival) and its immediate predecessor, relative to the **nearer basket** (direction-free →
+immune to the offensive-direction reflection bug that broke the original pipeline). See
+`shot_quality.featurize_row()` / `resegment_v2.locate_shot()`.
+
+**TRACK-ONLY (14):** `td` track-distance to nearer basket · `is3_geom` geometric 3-pt zone (corner 22 ft
+within 14 ft of baseline, else 23.75 ft arc) · `angle` release angle off the straight-on line · `contest`
+nearest-defender distance · `ndef4`/`ndef6` defenders within 4/6 ft · `cangle` angle between
+shooter→basket and shooter→nearest-defender · `lane` min perpendicular distance of any defender to the
+shooter→basket segment · `speed` shooter speed · `stb` speed component toward the basket · `closing`
+nearest defender's closing speed · `sc` shot clock · `gc` game-clock seconds remaining · `period`.
+
+**BEST adds (2):** `pd` PBP true distance (parsed from the play-by-play text) · `is3` PBP 3-pt flag.
+
+**Permutation importance (TRACK-ONLY, Δlog-loss when shuffled):** `td` 0.041 ≫ `lane` 0.016 > `sc` 0.014 >
+`contest` 0.007 ≈ `stb` 0.007 > `closing` 0.004 > `speed` 0.003; angle/cangle/ndef/is3_geom/period ≈ 0.
+Distance dominates (as it should); the **new geometry (lane), shot-clock, and velocity features carry the
+gain over the prior model.** Shot **angle** adds no significant value; shooter-**skill** prior was tested
+and **dropped** (it worsens calibration to ECE 0.044).
+
+## 3. Verification (what we trust, and why)
+
+- **Every feature group is individually significant** by a paired game-level bootstrap (2000×, resample
+  whole test games; CI excludes 0): location → +contest/lane → +velocity → +shot-clock each improve
+  log-loss AND Brier; BEST beats TRACK-ONLY. (Exceptions, reported: shot angle ties; skill prior hurts.)
+- **Leakage control:** shuffling TRAIN labels and refitting collapses test AUC to **0.502** (6 seeds, range
+  0.488–0.526) vs the real **0.646** — a +0.145 gap ⇒ the signal is genuine, not memorized.
+- **No outcome peeking:** the made/miss label comes only from PBP `EVENTMSGTYPE` (1 made / 2 missed),
+  independent of the tracking geometry used for the features; the ball reaches the rim for makes and
+  misses alike, so localization does not see the outcome.
+- **Re-segmentation sanity:** re-derived track-distance vs PBP distance mean |err| = **3.65 ft**
+  (median 1.63, corr 0.77, n=71,503); 3.78% of shots beyond 30 ft (PASS the <5% gate; vs 44% in the broken
+  pipeline); re-derived shot clock has correct physics (FG% rises monotonically 39%→47% from late-clock to
+  fresh-clock; 6.4% pinned at 24.0 vs the old 23.4%). `is3_geom` agrees with the PBP "3PT" call 89.7%.
+- **Adversarial multi-agent review (6 skeptics + judge):** verdict **SURVIVES_WITH_CORRECTIONS** — 5/6
+  lenses (leakage, split, metrics, features, calibration) landed nothing and independently reproduced the
+  exact headline numbers; the two minor wording corrections they did force are already applied here. See
+  `SHOT_QUALITY_VERIFICATION.md`.
+
+## 4. Intended use & limitations (do not over-claim)
+
+- **Scope:** scores the *quality* of a shot **given that a shot is taken**. Shot **detection** in the
+  training data used PBP (EVENTNUM + game clock) to localize each attempt; "TRACK-ONLY" refers to the
+  **features**, not to detecting that a shot occurred. A fully autonomous pipeline would add a
+  tracking-based shot detector. This is standard for shot-quality models.
+- AUC 0.646–0.671 is **good, not magic.** Make-probability is inherently noisy; the contest/clock/velocity
+  gains are statistically significant but individually small (Δlog-loss ≈ 0.008 each).
+- The RL-vs-repaired comparison is over the **same games** but slightly different shot **subsets**
+  (tracking-matched ≈12.5k vs the RL model's ≈20k terminal shots) — all held-out, all real outcomes; the
+  0.502 → 0.646/0.671 jump is fair but not the identical shot set.
+- Layup/dunk PBP distance is a **1 ft proxy** (the text has no number) — fine for makes, flattens near-rim
+  variation; `td` (tracking) partly compensates in TRACK-ONLY.
+- Velocity/closing features have ~5% missing (frame gaps); HistGradientBoosting handles NaN natively.
+- Only the **shot table** is rebuilt, not the full 78-D per-frame possession dataset used by the RL
+  env / web demo. Folding the corrected attribution into `02_segment_possessions.py` is the remaining
+  productionization step (see HANDOFF).
+
+## 5. Reproduce
+
+```
+cd "NBA_Shot_Selection"
+venv/bin/python resegment_v2.py run        # ~130s, 8 workers -> eval_cache/reseg_shots_v2.pkl (74,277 shots)
+venv/bin/python shot_quality.py --save     # ablation + verification -> eval_cache/shot_quality_model.pkl
+venv/bin/python predict_shot_quality.py    # inference smoke test
+venv/bin/python make_figures.py            # verdict_scripts/figures/shot_quality_deliverable.png
+```
+
+Environment: `./venv` (Python 3.14, sklearn 1.8, numpy 2.4). Raw SportVU `.7z` logs at
+`~/Downloads/NBA-Player-Movements/data/2016.NBA.Raw.SportVU.Game.Logs/`. No new dependencies (gradient
+boosting via sklearn `HistGradientBoostingClassifier`).

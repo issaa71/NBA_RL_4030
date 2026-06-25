@@ -290,16 +290,70 @@ single-anchor bug at `02_segment_possessions.py:283`), and the re-seg plan below
 
 ---
 
+## STEP E — ENHANCED re-segmentation + the headroom model (session 3) `[parity-COSTLY, on-branch]` ✅
+
+Session 3 chased the documented headroom (shot angle, shooter velocity, richer defender geometry) that
+needed the release `(x,y)` and more tracking signals re-stored. **Result: a tracking-only shot-QUALITY
+model that passes the prior ceiling, and a best model at the practical NBA ceiling.** (Scope, per the
+adversarial review below: shot *detection* — which event, the release frame, the shooter — remains
+PBP-driven; only the 14 quality FEATURE VALUES are tracking-derived. "Tracking-only" = tracking-only
+shot quality, conditional on a PBP-detected shot. A fully autonomous pipeline would add a tracking shot
+detector + shooter identifier — not built/evaluated.)
+
+**Enhanced re-segmentation** (`resegment_v2.py`, multiprocessed, **130 s** for 632 games → 74,277 shots →
+`eval_cache/reseg_shots_v2.pkl`). Keeps the verified core (PBP `PLAYER1_ID` attribution by EVENTNUM,
+ball-at-rim release localization, nearer-basket direction-free distance) and adds, all at the release
+frame and reflection-immune: shot **angle**, **shooter velocity** + speed-toward-basket, **contest angle**,
+**lane occupancy** (defender perpendicular distance to the shooter→basket segment), **closing speed**,
+defenders within 4/6 ft, re-derived shot/game clock. Validation gate **<5% >30 ft: PASS (3.78%)**;
+re-derived track-distance vs PBP distance mean |err| **3.65 ft** (median 1.63, corr 0.77, n=71,503);
+re-derived shot clock now monotone (FG% 39%→47% late→fresh clock, 6.4% pinned at 24.0).
+
+**The model** (`shot_quality.py`, calibrated `HistGradientBoostingClassifier`, calibration method picked by
+CV log-loss; graded on real `shot_made`, same 126 held-out games, 12,551 test shots, paired game-level
+bootstrap):
+
+| model | log-loss | Brier | ECE | AUC | vs prev step |
+|---|---|---|---|---|---|
+| base-rate | 0.6857 | 0.2463 | 0.0024 | 0.500 | — |
+| RL `pbrs_lr1e4` | 0.6876 | — | — | 0.502 | ties chance |
+| loc (track-dist + is3_geom) | 0.6723 | 0.2397 | 0.0064 | 0.582 | **SIG > base** |
+| + shot angle | 0.6716 | 0.2393 | 0.0066 | 0.585 | tie (angle adds nothing) |
+| + contest / lane | 0.6596 | 0.2337 | 0.0064 | 0.614 | **SIG** |
+| + velocity | 0.6516 | 0.2301 | 0.0087 | 0.631 | **SIG** |
+| **TRACK-ONLY (+ shot clock)** | **0.6433** | **0.2264** | **0.0089** | **0.646** | **SIG — deployable, no PBP text** |
+| **BEST (+ PBP true distance/is3)** | **0.6263** | **0.2189** | **0.0117** | **0.671** | **SIG > track-only** |
+| BEST + skill prior | 0.6379 | 0.2240 | 0.0438 | 0.662 | WORSE (skill dropped) |
+
+- **The deployable TRACK-ONLY model (AUC 0.646) already passes the prior session's best (0.636) — without
+  PBP text** — and the BEST model reaches **0.671**, in the realistic 0.62–0.68 band for NBA shot quality.
+  Prior tracking-only was 0.600; the new geometry/velocity/clock features lift it +0.046.
+- **Every feature group is individually significant** (paired bootstrap CI excludes 0) except shot angle
+  (no gain; subsumed by distance + is3). **Skill prior still hurts** (ECE 0.044) → dropped, as before.
+- **Leakage control:** shuffled-train-label TRACK-ONLY AUC **0.502** (range 0.488–0.526) vs real 0.646 ⇒
+  +0.145 gap, signal is genuine. **Permutation importance:** distance ≫ lane > shot-clock > contest ≈
+  speed-to-basket > closing > speed.
+- Calibration spans ~0.06 → ~0.92 predicted while tracking the diagonal (Panel B of the deliverable figure).
+
+**Artifacts:** `eval_cache/shot_quality_model.pkl` (both variants + calibrators + held-out metrics),
+`predict_shot_quality.py` (inference, no train/serve skew — shares `featurize_row`), `MODEL_CARD.md`,
+`verdict_scripts/figures/shot_quality_deliverable.png` (3-panel: AUC progression / reliability / importance).
+
+---
+
 ## FOR HUMAN REVIEW — what's left
 
-1. **Re-segmentation: DONE for shots** (`stepD_resegment.py`, 632 games → `eval_cache/reseg_shots.pkl`)
-   and the **verified model is built** (Step D.2, AUC 0.636). What remains is *productionizing* it:
+1. **Re-segmentation + model: DONE** — the SHOT table is rebuilt with rich tracking features
+   (`resegment_v2.py` → `eval_cache/reseg_shots_v2.pkl`) and the **shippable model is built and verified**
+   (Step E: **TRACK-ONLY AUC 0.646 deployable, BEST 0.671**; artifact `eval_cache/shot_quality_model.pkl`,
+   inference `predict_shot_quality.py`, `MODEL_CARD.md`). What remains is the full-dataset productionization:
    - Fold the corrected attribution (shooter = PBP `PLAYER1_ID`, ball-at-rim release localization,
      nearer-basket distance) + `robust_offensive_direction()` back into `02_segment_possessions.py` so
      the **full 78-D possession dataset** (all players, not just terminal shots) is regenerated cleanly,
-     with the `<5% >30 ft` validation gate. (Step D.2 rebuilt the SHOT table needed for shot quality;
+     with the `<5% >30 ft` validation gate. (Step E rebuilt the SHOT table needed for shot quality;
      the full per-frame possession rebuild for the RL/demo state is the remaining mechanical step.)
-   - The repaired shot-quality model is the honest artifact to ship (drop the 4-way pass head).
+   - The repaired **TRACK-ONLY shot-quality model is the honest artifact to ship** (binary make-probability;
+     drop the 4-way pass head). It needs no PBP text, so it can score any tracking state in the web demo.
 2. **Coordinated parity re-export** (handoff §9) — feature values shift, so re-derive `src/engine/*.ts`,
    regenerate golden vectors + games, `npm test` (parity gates ≤1e-6 / ≤1e-4). **Must be human-reviewed.**
 3. **Web-demo + portfolio recast** — apply `WEB_DEMO_README_RECAST.md` to `~/Documents/nba-rl-sim/README.md`
@@ -320,6 +374,10 @@ venv/bin/python stepD_signal_recovery.py    # Step D — cheap-retrofit re-attri
 venv/bin/python stepD_model.py              # Step D.2 — PBP-anchored shot-quality model (AUC 0.624)
 venv/bin/python stepD_resegment.py run      # Step D.2 — raw re-segmentation (~10 min -> reseg_shots.pkl)
 venv/bin/python stepD_model_full.py         # Step D.2 — tracking-aware model (AUC 0.636, verified)
+venv/bin/python resegment_v2.py run         # Step E — ENHANCED re-seg (~130s, 8 workers -> reseg_shots_v2.pkl)
+venv/bin/python shot_quality.py --save      # Step E — best calibrated model (TRACK-ONLY 0.646 / BEST 0.671)
+venv/bin/python predict_shot_quality.py     # Step E — inference smoke test
+venv/bin/python make_figures.py             # Step E — 3-panel deliverable figure
 ```
 Branch `outcome-grounded-eval`; commits per step. Not pushed, not deployed.
 

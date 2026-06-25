@@ -1,24 +1,32 @@
 # HANDOFF — next session (start here)
 
-**Written 2026-06-24 (session 2). This supersedes `NEXT_SESSION_HANDOFF.md` as the entry point.**
-Everything below was produced firsthand this session and committed to branch `outcome-grounded-eval`
-(7 commits, **not pushed, not deployed**). Numbers are reproducible from the scripts + caches noted.
+**Written 2026-06-24 (session 3). This supersedes `NEXT_SESSION_HANDOFF.md` as the entry point.**
+Everything below was produced firsthand and committed to branch `outcome-grounded-eval`
+(**not pushed, not deployed**). Numbers are reproducible from the scripts + caches noted.
 
 ---
 
-## 0. TL;DR — the headline changed
+## 0. TL;DR — the model is now built, pushed past the ceiling, and adversarially verified
 
-Last session's verdict was *"the data pipeline, not the model, is the ceiling — corruption is the
-ceiling."* This session **executed the fix and proved the constructive half:**
+Session 1 verdict: *"the data pipeline, not the model, is the ceiling."* Session 2 executed the fix and
+proved a calibrated model reaches **AUC 0.636** where the RL model ties a coin flip (0.502). **Session 3
+chased the documented headroom and shipped the model:**
 
-> The corruption **was** the ceiling. After re-segmenting the raw tracking with correct shot
-> attribution, a simple **calibrated shot-quality model reaches AUC 0.636 (log-loss 0.6513, ECE
-> 0.0075, well-calibrated)** on held-out games — where the trained RL model (`pbrs_lr1e4`) **ties a
-> coin flip (AUC 0.502)**. A real, verified model now exists. The RL/EPSA pipeline is retired.
+> Re-segmenting the raw tracking with **rich, reflection-immune features** (shot angle, shooter velocity,
+> contest angle, lane occupancy, closing speed, re-derived shot clock) yields a **deployable tracking-only
+> shot-QUALITY model at AUC 0.646 (log-loss 0.6433, ECE 0.0089)** — which **passes the prior 0.636 ceiling
+> without any play-by-play text** — and a **best model at AUC 0.671 (ll 0.6263, ECE 0.0117)**, at the
+> practical NBA ceiling (0.62–0.68). The broken RL model is **0.502 (coin flip)**. A 6-skeptic adversarial
+> workflow returned **SURVIVES_WITH_CORRECTIONS** — every metric independently reproduced; two minor
+> wording fixes applied. Artifact: `eval_cache/shot_quality_model.pkl`; card: `MODEL_CARD.md`.
 
-**State of the work plan** (`NEXT_SESSION_HANDOFF.md` §8): **A, B, C done; D done** (cheap retrofit
-was inconclusive → did the real raw re-segmentation → verified model). What remains is *productionizing*
-the repaired pipeline and the human-reviewed web-demo parity re-export.
+**Scope (honest):** "tracking-only" = the 14 quality FEATURE VALUES are tracking-derived; shot *detection*
+(event, release frame, shooter) is still PBP-driven. A fully autonomous pipeline would add a tracking shot
+detector + shooter identifier (not built).
+
+**State of the work plan** (`NEXT_SESSION_HANDOFF.md` §8): **A, B, C, D done; the model is built, verified,
+and productionized as a shippable artifact.** What remains is folding the corrected attribution into the
+full 78-D possession rebuild (`02_segment_possessions.py`) and the human-reviewed web-demo parity re-export.
 
 ---
 
@@ -27,7 +35,9 @@ the repaired pipeline and the human-reviewed web-demo parity re-export.
 | Doc | Status | Use |
 |---|---|---|
 | **`HANDOFF_NEXT.md`** (this) | **CURRENT — start here** | State, the verified model, what's left |
-| `RESULTS_NEXT_SESSION.md` | CURRENT — full running record | Every number, plot, decision-rule pass/fail, Steps A→D.2 |
+| **`MODEL_CARD.md`** | **CURRENT** | The shipped model: variants, features, metrics, intended use, limits |
+| **`SHOT_QUALITY_VERIFICATION.md`** | **CURRENT** | The 6-skeptic adversarial pass + the two applied corrections |
+| `RESULTS_NEXT_SESSION.md` | CURRENT — full running record | Every number, plot, decision-rule pass/fail, Steps A→E |
 | `NEXT_SESSION_HANDOFF.md` | prior session — still valid for the AUDIT | F1–F7 findings, the §8 plan, §9 parity contract, gotchas |
 | `MODEL_VERDICT.md` | prior — 1-page audit summary | Context |
 | `README.md`, `ARCHITECTURE.md`, `HANDOFF.md` (April) | recast on-branch | EPSA claims retracted; arch description still accurate |
@@ -56,78 +66,90 @@ the repaired pipeline and the human-reviewed web-demo parity re-export.
 
 ---
 
-## 3. The verified model (the key result)
+## 3. The shipped model (the key result)
 
-**Re-segmentation** (`stepD_resegment.py run` → `eval_cache/reseg_shots.pkl`, 632 games, **74,295
-shots**, ~10 min):
-- shooter = PBP `PLAYER1_ID` (joined by EVENTNUM — the clean key the old pickle threw away);
-- shot moment localized by PBP game-clock (`PCTIMESTRING`) + the **ball-at-rim signature** (ball reaches
-  ~10 ft near a hoop), release = last ball-in-hands frame before arrival. Re-derived distance vs PBP
-  distance: **mean |err| 3.4 ft, corr 0.80**;
-- distance to the **nearer basket** → direction-free (immune to the reflection bug; <1% of shots > 30 ft
-  vs the old 44%);
-- contest (nearest defender at release), defenders-within-4ft, and shot_clock re-derived at the release frame.
+**Session 3 — enhanced re-segmentation** (`resegment_v2.py run` → `eval_cache/reseg_shots_v2.pkl`, 632
+games, **74,277 shots**, **130 s** multiprocessed). Keeps the verified core (shooter = PBP `PLAYER1_ID`
+by EVENTNUM; ball-at-rim release localization; **nearer-basket** direction-free distance) and adds, all at
+the release frame and reflection-immune: shot **angle**, **shooter velocity** + speed-to-basket, **contest
+angle**, **lane occupancy**, **closing speed**, defenders within 4/6 ft, re-derived shot/game clock.
+Re-derived distance vs PBP: **mean |err| 3.65 ft (median 1.63, corr 0.77, n=71,503)**; **3.78% >30 ft**
+(PASS the <5% gate); `is3_geom` ↔ PBP "3PT" 89.7%.
 
-**Model + verification** (`stepD_model.py` PBP-only; `stepD_model_full.py` tracking-aware) — graded on
-real `shot_made`, same held-out games as the RL model, paired game-level bootstrap (CI excludes 0):
+**Model** (`shot_quality.py --save`, calibrated `HistGradientBoostingClassifier`, calibration picked by CV
+log-loss) — graded on real `shot_made`, same 126 held-out games, 12,551 test shots, paired game-level
+bootstrap (CI excludes 0):
 
 | model | log-loss | ECE | AUC | gain |
 |---|---|---|---|---|
 | RL `pbrs_lr1e4` | 0.6876 | — | **0.502** | ties chance |
-| GBM track-distance only (NO PBP text) | 0.6673 | 0.0055 | 0.600 | SIG > base-rate |
-| GBM location (PBP dist + is3) | 0.6595 | 0.0078 | 0.612 | SIG > base-rate |
-| GBM + contest | 0.6560 | 0.0084 | 0.622 | **SIG > location** |
-| **GBM + contest + shot_clock** | **0.6513** | **0.0075** | **0.636** | **SIG > loc+contest** |
+| loc (track-dist + is3_geom, NO PBP text) | 0.6723 | 0.0064 | 0.582 | SIG > base-rate |
+| + contest / lane | 0.6596 | 0.0064 | 0.614 | **SIG** |
+| + velocity | 0.6516 | 0.0087 | 0.631 | **SIG** |
+| **TRACK-ONLY (+ shot clock)** | **0.6433** | **0.0089** | **0.646** | **SIG — deployable, no PBP text** |
+| **BEST (+ PBP true dist/is3)** | **0.6263** | **0.0117** | **0.671** | **SIG > track-only** |
 
-Every feature addition is individually significant. **Skill prior (per-shooter zone FG%) HURTS
-calibration (ECE 0.05) — dropped.** Reliability curve `verdict_scripts/figures/stepD_full_model_reliability.png`
-spans 0.12→0.81 predicted on the diagonal (wide + calibrated).
+Every feature group is individually significant **except shot angle** (no gain). **Skill prior HURTS
+calibration (ECE 0.044) — dropped** (as in session 2). Reliability spans **~0.08→0.96 predicted** on the
+diagonal. Figure: `verdict_scripts/figures/shot_quality_deliverable.png` (AUC progression / reliability /
+importance). Artifact `eval_cache/shot_quality_model.pkl`; inference `predict_shot_quality.py`.
 
-**Verification done this session (trust these):**
-- **Leakage control:** shuffled-train-label models average AUC ~0.51 (6 seeds, range 0.48–0.54) vs the
-  real model 0.636 (bootstrap CI [0.626, 0.645]). 0.12-AUC gap ⇒ signal is genuine, not leakage.
-- **No-PBP control:** tracking-derived distance alone (no PBP text) still hits AUC 0.600.
-- **shot_clock sanity:** re-derived clock is clean (7.5% pinned at 24.0 vs old 23.4%); FG% rises
-  monotonically with clock (35%@late → 47%@early) — correct physics. The old "inverted shot_clock" was a
-  segmentation artifact, not reality (resolves open-Q #1).
+**Verification (trust these):**
+- **Leakage control:** shuffled-train-label AUC **0.502** (6 seeds 0.488–0.526) vs real 0.646 → +0.145 gap.
+- **Permutation importance:** distance ≫ lane > shot-clock > contest ≈ speed-to-basket > closing > speed.
+- **Adversarial 6-skeptic workflow → SURVIVES_WITH_CORRECTIONS** (see `SHOT_QUALITY_VERIFICATION.md`):
+  leakage/split/metrics/features/calibration lenses each independently reproduced the exact numbers and
+  landed nothing; the re-seg lens forced the two minor wording fixes now applied (detection-scope; 3.65 ft).
+- **shot_clock sanity:** re-derived clock monotone (FG% 39%→47% late→fresh), 6.4% pinned at 24.0 — resolves
+  the old "inverted shot_clock" artifact (open-Q #1).
+
+*(Session 2's model — `stepD_model_full.py`, AUC 0.636 — is the lineage this improved on; superseded.)*
 
 ---
 
 ## 4. Honest caveats / open questions (do NOT over-claim)
 
-- **AUC 0.636 is good, not magic.** Real NBA shot-quality models live in 0.62–0.68; make-probability is
-  inherently noisy. Contest/clock gains are **statistically significant but small in absolute terms**
-  (Δlog-loss ≈0.008 each).
+- **AUC 0.646 / 0.671 is good, not magic.** Real NBA shot-quality models live in 0.62–0.68;
+  make-probability is inherently noisy. Per-feature-group gains are **statistically significant but small in
+  absolute terms** (Δlog-loss ≈0.008 each).
 - **The RL-vs-repaired comparison is across the same GAMES but slightly different shot SUBSETS**
-  (tracking-matched subset ≈12k vs all-PBP ≈21k vs old-pkl terminal shots ≈20k). All held-out, all real
-  outcomes; the high-level "0.502 → 0.636" is fair, but it's not the identical shot set.
-- **Only the SHOT table was rebuilt, not the full 78-D possession dataset.** The repaired model is a
-  shot-quality model; the per-frame possession state (all 10 players, velocities, pass lanes) used by the
-  RL env / web demo is NOT yet regenerated. See §5.
-- **Headroom not chased:** shot ANGLE (corner-3 vs top-of-key) was not added (would need the raw release
-  (x,y) re-stored — `stepD_resegment.py` currently stores only `track_dist`/contest/clock). Likely +0.01–0.02 AUC.
-- **Layup/dunk distance = a 1.0 ft proxy** (PBP text has no number for them); fine for makes but flattens
-  near-rim variation.
+  (tracking-matched ≈12.5k vs the RL model's ≈20k terminal shots). All held-out, all real outcomes; the
+  "0.502 → 0.646/0.671" jump is fair, but it's not the identical shot set.
+- **"Tracking-only" scopes the FEATURES, not detection.** Shot detection (event, release frame, shooter)
+  is still PBP-driven. A fully autonomous live pipeline would add a tracking shot-detector + shooter-id —
+  not built/evaluated; deployed AUC under detector error is unquantified.
+- **Only the SHOT table was rebuilt, not the full 78-D possession dataset.** The per-frame possession state
+  (all 10 players, pass lanes) used by the RL env / web demo is NOT yet regenerated. See §5.
+- **Layup/dunk distance = a 1.0 ft proxy** (PBP text has no number); `td` (tracking) partly compensates in
+  TRACK-ONLY. **`is3_geom` ↔ PBP "3PT" disagree ~10%** (release geometry vs official call).
+- **Headroom now chased** (angle/velocity/lane/clock added). Shot angle turned out to add no significant
+  value; the gains came from lane occupancy, velocity, and the re-derived shot clock.
 
 ---
 
 ## 5. What's left (prioritized for the next session)
 
-1. **Productionize the re-segmentation** — fold the corrected attribution (shooter = PBP `PLAYER1_ID`,
-   ball-at-rim release localization, nearer-basket distance) + `robust_offensive_direction()` (provided
-   in `stepD_signal_recovery.py`) into `02_segment_possessions.py`, and **store EVENTNUM** on the
-   terminal decision point. Regenerate the full 78-D `processed_possessions.pkl` with a **`<5% >30 ft`
-   validation gate**. Re-run `evaluate_outcomes.py` to confirm the rebuilt features carry signal.
-2. **Ship the repaired shot-quality model as the artifact** (drop the 4-way pass head; the real decision
-   is binary shoot-vs-continue). The current best is `GBM(dist+is3+contest+shot_clock)`; consider adding
-   shot angle (re-store release (x,y) in `stepD_resegment.py` first).
+The model itself is **done, verified, and shipped as an artifact** (`eval_cache/shot_quality_model.pkl`,
+`MODEL_CARD.md`, `predict_shot_quality.py`). What remains is the full-dataset rebuild + the deployed-surface
+work:
+
+1. **Productionize the full 78-D possession rebuild** — fold the corrected attribution (shooter = PBP
+   `PLAYER1_ID`, ball-at-rim release localization, nearer-basket distance) + `robust_offensive_direction()`
+   (in `stepD_signal_recovery.py`) into `02_segment_possessions.py`, **store EVENTNUM** on the terminal
+   decision point, and regenerate `processed_possessions.pkl` with the **`<5% >30 ft` gate**. The
+   shot-table rebuild + model are already done (`resegment_v2.py` is the reference implementation of the
+   feature extraction to port). Re-run `evaluate_outcomes.py` to confirm the rebuilt features carry signal.
+2. **(Optional model headroom)** — a tracking-only shot DETECTOR + shooter identifier would make the
+   pipeline fully autonomous; quantify deployed AUC under detector error. Marginal feature headroom is
+   small (model is at the 0.62–0.68 ceiling).
 3. **Coordinated parity re-export** (`NEXT_SESSION_HANDOFF.md` §9) — feature values shift, so re-derive
    `src/engine/*.ts` in `~/Documents/nba-rl-sim` (branch `rebuild/game-viewer`), regenerate golden
    vectors + games, `npm test` (gates ≤1e-6 / ≤1e-4). **Must be human-reviewed; do not auto-deploy.**
 4. **Recast the deployed portfolio** — apply `WEB_DEMO_README_RECAST.md` to `~/Documents/nba-rl-sim/README.md`
    and reframe `~/Documents/portfolio/app/projects/nba-shot-selection/page.tsx`. The story is now
    *stronger*: not "the metric was circular," but "**here is the repaired, outcome-verified model
-   (AUC 0.64, calibrated) that replaces it.**" Lead with the forensic-audit-with-a-payoff narrative.
+   (TRACK-ONLY AUC 0.646 deployable / BEST 0.671, calibrated) that replaces it.**" Lead with the
+   forensic-audit-with-a-payoff narrative.
 
 ---
 
@@ -137,12 +159,14 @@ spans 0.12→0.81 predicted on the diagonal (wide + calibrated).
   `venv/bin/python`; Python 3.14, torch 2.10, sklearn 1.8). **Branch:** `outcome-grounded-eval` (off main).
 - **No `timeout` binary on macOS** — don't wrap commands in it.
 - **Raw SportVU:** `~/Downloads/NBA-Player-Movements/data/2016.NBA.Raw.SportVU.Game.Logs/*.7z` (636 files,
-  ~6 MB each). Needs `py7zr` (installed). Re-segmentation ≈0.9 s/game (~10 min for all).
+  ~6 MB each). Needs `py7zr` (installed). `resegment_v2.py run` is **multiprocessed (8 workers → ~130 s
+  for all 632 games)**; 4 games have corrupt `.7z` and are skipped.
 - **The eval split** = env's sorted-tail last-20% of the 631 processed game_ids (504 train / 127 test),
   loaded from `eval_cache/shot_table.npz` (`gidtr`/`gidte`). Use it for any head-to-head. NOT
-  `test_game_ids.json`.
-- **Caches** (`eval_cache/`, gitignored, regenerable): `shot_table.npz` (Step A per-shot table + RL
-  Q[shoot]), `reseg_shots.pkl` (74k re-segmented shots), `step*_results.json`. The 864 MB
+  `test_game_ids.json`. (The v2 model's test = 126 of those 127 games; 1 RL game has no re-seg shots.)
+- **Caches** (`eval_cache/`, gitignored, regenerable): `shot_table.npz` (Step A table + RL Q[shoot]),
+  `reseg_shots_v2.pkl` (74,277 shots, rich features — the current data), `shot_quality_model.pkl` (the
+  saved artifact), `shot_quality_results.json`, `step*_results.json`. The 864 MB
   `processed_possessions.pkl` loads in ~1 min and needs several GB RAM.
 - **PBP:** `pbp_2015_16.csv`. Shot events = `EVENTMSGTYPE` 1 (made) / 2 (missed); distance parsed from the
   description text (`NN'`); `PLAYER1_ID` = shooter; `PCTIMESTRING` = game clock.
@@ -159,21 +183,32 @@ venv/bin/python stepD_signal_recovery.py    # D — cheap retrofit test + contam
 venv/bin/python stepD_model.py              # D.2 — PBP-anchored shot-quality model (AUC 0.624)
 venv/bin/python stepD_resegment.py run      # D.2 — raw re-segmentation (~10 min -> reseg_shots.pkl)
 venv/bin/python stepD_model_full.py         # D.2 — tracking-aware model (AUC 0.636, verified)
-venv/bin/python stepD_resegment.py probe    # quick 1-game attribution sanity check
+venv/bin/python resegment_v2.py run         # E — ENHANCED re-seg (~130s, 8 workers -> reseg_shots_v2.pkl)
+venv/bin/python shot_quality.py --save      # E — best calibrated model (TRACK-ONLY 0.646 / BEST 0.671) + artifact
+venv/bin/python predict_shot_quality.py     # E — inference smoke test (loads the artifact)
+venv/bin/python make_figures.py             # E — 3-panel deliverable figure
 ```
 
 ## 8. Key files (this session, committed)
 
 ```
+# session 3 (the shipped model)
+resegment_v2.py             # E — enhanced raw .7z re-seg, rich reflection-immune features [probe|run], multiprocessed
+shot_quality.py             # E — canonical featurizer + calibrated model + ablation/leakage/importance [--save]
+predict_shot_quality.py     # E — inference on the saved artifact (no train/serve skew)
+make_figures.py             # E — 3-panel deliverable figure
+MODEL_CARD.md               # E — the shipped model: variants, features, metrics, use, limits
+SHOT_QUALITY_VERIFICATION.md# E — 6-skeptic adversarial pass + applied corrections
+# session 1-2 (the audit + first repaired model)
 evaluate_outcomes.py        # A — reusable outcome-grounded eval library + driver
 supervised_baselines.py     # B — supervised baselines (shot-quality, shoot-vs-continue, receiver)
-stepD_signal_recovery.py    # D — cheap retrofit + contamination/permutation controls + robust_offensive_direction()
+stepD_signal_recovery.py    # D — cheap retrofit + contamination controls + robust_offensive_direction()
 stepD_resegment.py          # D.2 — raw .7z re-segmentation (correct attribution) [probe|run]
-stepD_model.py              # D.2 — PBP-anchored shot-quality model + verification
-stepD_model_full.py         # D.2 — tracking-aware model (contest/clock) + per-feature verification
-RESULTS_NEXT_SESSION.md     # full running record
+stepD_model.py / stepD_model_full.py  # D.2 — first repaired models (AUC 0.624 / 0.636)
+RESULTS_NEXT_SESSION.md     # full running record (Steps A→E)
 WEB_DEMO_README_RECAST.md   # proposed deployed-repo recast (human review)
-verdict_scripts/figures/    # stepA/B/D reliability + stepD distance histogram + full-model reliability
+verdict_scripts/figures/    # stepA/B/D + shot_quality_deliverable.png + shot_quality_reliability.png
+eval_cache/shot_quality_model.pkl     # the saved artifact (both variants + calibrators + held-out metrics)
 ```
 
-git: `git log --oneline main..HEAD` (7 commits). Nothing pushed; nothing deployed.
+git: `git log --oneline main..HEAD`. Nothing pushed; nothing deployed.
