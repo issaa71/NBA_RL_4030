@@ -79,6 +79,12 @@ and **dropped** (it worsens calibration to ECE 0.044).
   the clear passed-up looks (e.g. a contested 0.28 miss with an open 0.84 teammate). *Descriptive upper
   bound, not a passing policy* — a real policy must model pass risk + defensive rotation. Figure:
   `shot_quality_passing.png`.
+- **Visually & contextually sound** (`shot_trace.py`, `feature_overlay.py`, `deep_sense.py`): frame-by-frame
+  traces confirm the segmentation (shooter/release/trajectory) on real shots; feature overlays confirm the
+  computed `contest`/`lane`/velocity match the on-court geometry; the model is calibrated *within* subgroups
+  (not just on average) and reproduces the known **corner-3 > above-break-3** fact. A 5-skeptic nonsense-hunt
+  fixed a data-hygiene bug (impossible velocities + a 99 ft sentinel → now clipped) and flagged two minor
+  soft spots (4–8 ft floaters over-predicted by TRACK; fresh-clock shots ~+0.03). See `SHOT_QUALITY_VERIFICATION.md`.
 - **Adversarial multi-agent review (6 skeptics + judge):** verdict **SURVIVES_WITH_CORRECTIONS** — 5/6
   lenses (leakage, split, metrics, features, calibration) landed nothing and independently reproduced the
   exact headline numbers; the two minor wording corrections they did force are already applied here. See
@@ -93,7 +99,7 @@ and **dropped** (it worsens calibration to ECE 0.044).
   AUC 0.647 → **0.590** (0.630 on correctly-identified shots) — still far above the broken RL 0.502;
   the gap is almost entirely shooter-id error. Fully-unsupervised shot detection (timing) is a further,
   harder problem, left as documented future work. This is standard for shot-quality models.
-- **Robustness:** the AUC is split-invariant — over 6 random game splits TRACK-ONLY is 0.640 ± 0.002 and
+- **Robustness:** the AUC is split-invariant — over 6 random game splits TRACK-ONLY is 0.641 ± 0.003 and
   BEST 0.665 ± 0.002 (`robustness_check.py`); the tail-split headline is representative, not a fluke.
 - AUC 0.647–0.671 is **good, not magic.** Make-probability is inherently noisy; the contest/clock/velocity
   gains are statistically significant but individually small (Δlog-loss ≈ 0.008 each).
@@ -104,6 +110,10 @@ and **dropped** (it worsens calibration to ECE 0.044).
   the tracking release localizer mis-derives their `track_dist` and the TRACK-ONLY model can over-rate them
   (worst observed ~0.6 after the localization fix, down from 0.75). The **BEST model (true PBP distance)
   scores all of them correctly** (47 ft → 0.01); prefer PBP distance for long shots in production.
+- **Floater zone:** the TRACK model over-predicts 4–8 ft paint runners/floaters (~44% vs ~37% actual) — the
+  short-range FG% dip is smoothed by the distance curve. BEST is well-calibrated there (~39%).
+- **Fresh shot clock:** shots with ≥18 s on the clock are over-predicted by ~+0.03 (rushed early/transition
+  looks slightly over-valued). Both are minor (<0.07 / <0.04) and surfaced by the deep contextual check.
 - Layup/dunk PBP distance is a **1 ft proxy** (the text has no number) — fine for makes, flattens near-rim
   variation; `td` (tracking) partly compensates in TRACK-ONLY.
 - Velocity/closing features have ~5% missing (frame gaps); HistGradientBoosting handles NaN natively.
@@ -126,6 +136,9 @@ venv/bin/python model_behavior.py          # shot-quality map + distance/opennes
 venv/bin/python realplay_check.py          # real-shot sanity: categories vs actual FG%, calibration, red flags
 venv/bin/python realplay_viz.py            # render 6 real plays with the model's verdict
 venv/bin/python passing_check.py           # "pass to the open guy?" — score every option at the shot moment
+venv/bin/python shot_trace.py              # frame-by-frame gather->release->arrival strips (segmentation)
+venv/bin/python feature_overlay.py         # overlay computed features on real release frames
+venv/bin/python deep_sense.py              # subgroup calibration + zone coherence (corner-3 fact)
 ```
 
 Environment: `./venv` (Python 3.14, sklearn 1.8, numpy 2.4). Raw SportVU `.7z` logs at

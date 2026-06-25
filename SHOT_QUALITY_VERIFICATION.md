@@ -64,7 +64,7 @@ so raw HistGBM is fit):
 
 | | tail split | 6 random splits (mean ± sd) | range |
 |---|---|---|---|
-| TRACK-ONLY | 0.648 | **0.640 ± 0.002** | 0.636–0.643 |
+| TRACK-ONLY | 0.647 | **0.641 ± 0.003** | 0.635–0.644 |
 | BEST | 0.669 | **0.665 ± 0.002** | 0.662–0.667 |
 
 The result is essentially split-invariant; the tail-split headline is representative, sitting a hair
@@ -146,3 +146,67 @@ model pass risk and defensive reaction. What this *does* show: the verified shot
 sensible decision signal — it overwhelmingly endorses the shots players take and flags the egregious passed-
 up looks — which is exactly what the retired RL agent claimed to do but couldn't (it tied a coin flip).
 Reproduce: `venv/bin/python passing_check.py`.
+
+---
+
+## Deep visual & contextual sense-checks — "does it actually make sense?"
+
+Good metrics can hide nonsense. So I went under the hood: frame-by-frame traces, feature overlays, subgroup
+calibration, known-fact coherence, and a 5-skeptic nonsense-hunting workflow. **Verdict: contextually
+sound.** The dive caught + fixed one real data-hygiene bug and surfaced two minor, honestly-documented soft
+spots; nothing pathological.
+
+### V1. The segmentation is right — frame-by-frame (`shot_trace.py`)
+Everything rests on localizing the right shooter / release frame / trajectory. Gather→release→arrival strips
+of three real shots confirm it (`verdict_scripts/figures/trace_{contested,catchandshoot,layup}.png`):
+- **Contested 20-footer:** shooter 20.7 ft from the *correct* hoop (track_dist 20.7 vs PBP 21), a defender
+  2.3 ft away, the ball rises from his hands (z 3→11) and arcs to the rim (z 13 apex). ✓
+- **Corner-3:** shooter parked in the corner (~22 ft, the corner-3 distance), ball arcs to a 15 ft apex. ✓
+- **Layup:** shooter at the rim, ball up and through. ✓
+
+### V2. Features mean what they claim (`feature_overlay.py`)
+On real release frames the **contest-line length equals `contest`**, the ✕-marked defenders sit exactly in
+the lane (matching `lane_dist`), the velocity arrow points the right way, and the shooter→basket line equals
+`track_dist`. The geometry matches the numbers (`shot_quality_features.png`).
+
+### V3. Calibrated WITHIN subgroups, not just on average (`deep_sense.py`)
+Every subgroup hugs the calibration diagonal (layups, mid, long-2, threes; contested vs open). Predicted vs
+**actual** FG% by zone:
+
+| zone | n | actual | pred TRACK | pred BEST |
+|---|---|---|---|---|
+| restricted (<4 ft) | 2798 | 59.8% | 60.8% | 61.8% |
+| paint (4–8 ft) | 1334 | **36.7%** | **43.8%** | 39.2% |
+| mid (8–16) | 1673 | 41.0% | 40.8% | 39.8% |
+| long-2 (16–22) | 2009 | 39.9% | 40.3% | 39.8% |
+| corner 3 | 799 | 37.7% | 37.9% | 38.5% |
+| above-break 3 | 2783 | 34.7% | 36.8% | 34.3% |
+
+### V4. It knows basketball
+Reproduces the shot-landscape ordering (rim > mid > three) **and the subtle fact that corner-3 (37.9% pred)
+beats above-break-3 (36.8% pred)** — and reality agrees (37.7% vs 34.7%). Per-shooter predicted quality
+correlates **r = 0.49** with actual FG% across 203 high-volume shooters (the model has no player identity, so
+this is pure shot-context discrimination).
+
+### V5. Nonsense hunt (5-skeptic workflow) — findings
+- **FIXED — velocity/sentinel hygiene.** Raw tracking emitted impossible velocities (`shooter_speed` up to
+  **751 ft/s**, `speed_to_basket` to −682) from glitch frames, and a 99 ft "no lane defender" sentinel fed
+  as a magnitude. Now **clipped to physical ranges in `featurize_row`** (speed ≤30, contest ≤40, lane ≤15).
+  Headline unchanged (TRACK 0.647 / BEST 0.672); leakage control still genuine (shuffled 0.494 vs 0.647).
+- **CAVEAT — floater over-prediction.** The TRACK model rates 4–8 ft paint runners/floaters **43.8% vs 36.7%
+  actual** (the short-range "floater dip" below the layup→mid interpolation is smoothed). BEST (true distance)
+  is fine (39.2%). A documented soft spot of the deployable model.
+- **CAVEAT — early-shot-clock over-prediction.** Fresh-clock (≥18 s) shots predicted ~+0.03 over actual
+  (rushed early/transition looks slightly over-valued); game-clustered CI excludes 0 but the magnitude is small.
+- **NOTED — `is3_geom` ≈ inert** (toggling it moves P by ~0; `track_dist` already encodes the arc at matched
+  distance). Harmless dead weight.
+- **NOTED — `closing_speed` rises with make-probability.** Counterintuitive but **real, not a sign bug**: a
+  defender *closing* means they were late, i.e. the shot was open at release — a genuine catch-and-shoot signal.
+- **track_dist tail** (8.4% of shots > 10 ft off PBP) — the half-court/airball residual already documented
+  above; the model's "confidently wrong" shots are **calibrated noise** (P>0.7 shots miss ~21% — a true ~79%
+  group; P<0.2 shots make ~18%), not systematic failure.
+
+**Net:** the model localizes shots correctly, computes legitimate features, is calibrated within subgroups,
+reproduces known NBA facts, and its residual errors are defensible — with the **4–8 ft floater zone** and
+**airball half-court heaves** (TRACK-only) the honest soft spots, both handled better by the BEST model.
+Reproduce: `shot_trace.py`, `feature_overlay.py`, `deep_sense.py` (+ the `deep-sense-check` workflow).

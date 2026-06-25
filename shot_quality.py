@@ -75,21 +75,28 @@ TRACK_FEATURES = [
 PBP_FEATURES = ["pd", "is3"]   # additional (best-possible model only)
 
 
+def _clip(v, lo, hi):
+    return v if (v is None or (isinstance(v, float) and np.isnan(v))) else float(np.clip(v, lo, hi))
+
+
 def featurize_row(row):
-    """All candidate features for one re-segmented shot (NaN where absent)."""
+    """All candidate features for one re-segmented shot (NaN where absent).
+    Physical clipping (data hygiene): raw tracking occasionally emits impossible velocities (frame
+    glitches -> hundreds of ft/s) and a 99 ft 'no defender in lane' sentinel; clip to sane ranges so no
+    garbage value reaches the model. (Found by the deep contextual sense-check.)"""
     f = {}
     f["td"] = _g(row, "track_dist")
     rx, ry = _g(row, "rel_x"), _g(row, "rel_y")
     f["is3_geom"] = geom_is3(rx, ry) if not (np.isnan(rx) or np.isnan(ry)) else np.nan
     f["angle"] = _g(row, "angle_deg")
-    f["contest"] = _g(row, "contest")
+    f["contest"] = _clip(_g(row, "contest"), 0.0, 40.0)          # >halfcourt = tracking glitch
     f["ndef4"] = _g(row, "ndef_within4")
     f["ndef6"] = _g(row, "ndef_within6")
     f["cangle"] = _g(row, "contest_angle")
-    f["lane"] = _g(row, "lane_dist")
-    f["speed"] = _g(row, "shooter_speed")
-    f["stb"] = _g(row, "speed_to_basket")
-    f["closing"] = _g(row, "closing_speed")
+    f["lane"] = _clip(_g(row, "lane_dist"), 0.0, 15.0)           # 99 sentinel -> "lane clear" (>=15 ft)
+    f["speed"] = _clip(_g(row, "shooter_speed"), 0.0, 30.0)      # NBA top speed ~33 ft/s
+    f["stb"] = _clip(_g(row, "speed_to_basket"), -30.0, 30.0)
+    f["closing"] = _clip(_g(row, "closing_speed"), -30.0, 30.0)
     f["sc"] = _g(row, "shot_clock")
     f["gc"] = _g(row, "game_clock")
     f["period"] = _g(row, "period")

@@ -194,7 +194,7 @@ venv/bin/python resegment_v2.py run         # E — ENHANCED re-seg (~130s, 8 wo
 venv/bin/python shot_quality.py --save      # E — best calibrated model (TRACK-ONLY 0.647 / BEST 0.671) + artifact
 venv/bin/python predict_shot_quality.py     # E — inference smoke test (loads the artifact)
 venv/bin/python make_figures.py             # E — 3-panel deliverable figure
-venv/bin/python robustness_check.py         # E — split-robustness (TRACK 0.640±0.002 / BEST 0.665±0.002)
+venv/bin/python robustness_check.py         # E — split-robustness (TRACK 0.641±0.003 / BEST 0.665±0.002)
 venv/bin/python autonomous_detect.py run    # E — infer shooter from tracking alone (~130s)
 venv/bin/python autonomous_detect.py eval   # E — deployed AUC under tracking-inferred shooter (0.590)
 venv/bin/python realplay_check.py           # E — real-shot sanity (categories vs actual FG%, red flags)
@@ -214,6 +214,9 @@ autonomous_detect.py        # E — deployability: tracking-inferred shooter -> 
 realplay_check.py           # E — real-shot sanity (categories vs actual FG%, calibration, red flags)
 realplay_viz.py             # E — render real plays on the court with the model's verdict
 passing_check.py            # E — "pass to the open guy?" counterfactual decision signal
+shot_trace.py               # E — frame-by-frame gather->release->arrival strips (segmentation check)
+feature_overlay.py          # E — overlay contest/lane/velocity on real release frames
+deep_sense.py               # E — subgroup calibration + zone coherence (corner-3) + per-shooter
 make_figures.py / model_behavior.py  # E — deliverable + behavior/realplay figures
 MODEL_CARD.md               # E — the shipped model: variants, features, metrics, use, limits
 SHOT_QUALITY_VERIFICATION.md# E — 6-skeptic adversarial pass + applied corrections + robustness + deployability

@@ -335,7 +335,7 @@ bootstrap):
   +0.145 gap, signal is genuine. **Permutation importance:** distance ≫ lane > shot-clock > contest ≈
   speed-to-basket > closing > speed.
 - Calibration spans ~0.06 → ~0.92 predicted while tracking the diagonal (Panel B of the deliverable figure).
-- **Split-robustness** (`robustness_check.py`): over 6 random game splits TRACK 0.640±0.002 / BEST
+- **Split-robustness** (`robustness_check.py`): over 6 random game splits TRACK 0.641±0.003 / BEST
   0.665±0.002 — the tail-split headline is representative, not a fluke.
 - **Deployability** (`autonomous_detect.py`): inferring the shooter from tracking alone (~60% acc, shot
   timing still PBP-anchored) gives a fully-tracking-only deployed AUC **0.590** (0.630 on correctly-ID'd

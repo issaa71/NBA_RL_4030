@@ -80,7 +80,7 @@ re-derived shot clock) yields a **calibrated P(make) model that actually works**
 Both are in the realistic 0.62–0.68 band for NBA shot quality. **Verified:** every feature group is
 significant (paired game-level bootstrap), a shuffled-label control collapses to AUC 0.502 (signal is
 genuine), a **6-skeptic adversarial review** returned *SURVIVES_WITH_CORRECTIONS*, the AUC is split-invariant
-(0.640 ± 0.002 over 6 random splits), it is sane on **real plays** (wide-open rim 0.80/actual 77%,
+(0.641 ± 0.003 over 6 random splits), it is sane on **real plays** (wide-open rim 0.80/actual 77%,
 contested 0.50/50%, half-court heaves ~0.1–0.3), and it behaves like basketball (radial shot-quality map,
 distance decay, openness effect). A fully tracking-only pipeline (shooter inferred from tracking, ~60%
 accurate) still reaches AUC **0.590** — graceful degradation, decisively above the broken 0.502. Applied
@@ -119,6 +119,12 @@ predict_shot_quality.py   # inference on the saved artifact (no train/serve skew
 robustness_check.py       # split-robustness across random game splits
 autonomous_detect.py      # deployability: tracking-inferred shooter -> deployed AUC
 make_figures.py / model_behavior.py  # deliverable + behavior figures
+# sense-checks (does it make sense, visually + contextually?)
+shot_trace.py             # frame-by-frame gather->release->arrival strips (segmentation foundation)
+feature_overlay.py        # overlay contest/lane/velocity on real release frames
+deep_sense.py             # subgroup calibration + zone coherence (corner-3 fact) + per-shooter
+realplay_check.py / realplay_viz.py  # real-shot categories vs actual FG% + rendered plays
+passing_check.py          # "pass to the open guy?" counterfactual decision signal
 evaluate_outcomes.py      # outcome-grounded eval library (replaces the circular EPSA)
 MODEL_CARD.md             # the shipped model card
 ```
