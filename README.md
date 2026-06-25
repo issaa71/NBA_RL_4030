@@ -83,7 +83,10 @@ genuine), a **6-skeptic adversarial review** returned *SURVIVES_WITH_CORRECTIONS
 (0.640 ± 0.002 over 6 random splits), it is sane on **real plays** (wide-open rim 0.80/actual 77%,
 contested 0.50/50%, half-court heaves ~0.1–0.3), and it behaves like basketball (radial shot-quality map,
 distance decay, openness effect). A fully tracking-only pipeline (shooter inferred from tracking, ~60%
-accurate) still reaches AUC **0.590** — graceful degradation, decisively above the broken 0.502.
+accurate) still reaches AUC **0.590** — graceful degradation, decisively above the broken 0.502. Applied
+counterfactually to every option at the shot moment, it even recovers a sensible **pass-vs-shoot** signal
+(endorses the shooter ~70% of the time, flags the egregious passed-up looks) — the decision the RL agent
+claimed to make but couldn't.
 
 → **`MODEL_CARD.md`** (the shipped model), **`SHOT_QUALITY_VERIFICATION.md`** (adversarial review +
 robustness + deployability), figures in `verdict_scripts/figures/shot_quality_{deliverable,behavior}.png`.

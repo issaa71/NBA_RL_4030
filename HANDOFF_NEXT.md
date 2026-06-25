@@ -213,6 +213,7 @@ robustness_check.py         # E — split-robustness across random game splits
 autonomous_detect.py        # E — deployability: tracking-inferred shooter -> deployed AUC [probe|run|eval]
 realplay_check.py           # E — real-shot sanity (categories vs actual FG%, calibration, red flags)
 realplay_viz.py             # E — render real plays on the court with the model's verdict
+passing_check.py            # E — "pass to the open guy?" counterfactual decision signal
 make_figures.py / model_behavior.py  # E — deliverable + behavior/realplay figures
 MODEL_CARD.md               # E — the shipped model: variants, features, metrics, use, limits
 SHOT_QUALITY_VERIFICATION.md# E — 6-skeptic adversarial pass + applied corrections + robustness + deployability

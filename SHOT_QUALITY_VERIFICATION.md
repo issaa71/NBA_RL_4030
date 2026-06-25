@@ -127,3 +127,22 @@ decisively beats the broken RL pipeline (0.502) and the base rate (0.500)** — 
 gracefully. Closing the gap needs ball-possession tracking (not a single-frame nearest-player rule);
 fully-**unsupervised** shot DETECTION (timing, without PBP) is a separate, harder CV problem left as
 documented future work. Reproduce: `venv/bin/python autonomous_detect.py run && … eval`.
+
+### 4. "Pass to the open guy?" — the model finds the better look (`passing_check.py`)
+
+The shot-quality model scores a *shot*, but applied counterfactually it answers a decision question. At each
+real release frame we score the shooter's shot **and each offensive teammate's hypothetical shot from where
+they stand** (same 14 features). Over **979 real shots, the model agrees with the shooter's choice ~70% of
+the time**; in ~30% a teammate had a nominally better look (Δ ≥ 0.08). The clear-cut cases are exactly what
+a coach yells about — e.g. the shooter took a contested **0.28** jumper and **missed** while a teammate had
+an open **0.84** look at the rim (rendered in `verdict_scripts/figures/shot_quality_passing.png`: red ★
+shooter, green ★ open teammate, arrow = the pass the model prefers).
+
+**Honest caveat (this is descriptive, not a passing policy):** 30% is an **upper bound**, not a
+"wrong-decision rate." The "open" teammate is frequently a big standing under the rim who is open *because*
+the defense collapsed on the ball; a real pass takes ~0.5 s during which the defense rotates, and some
+"open" teammates aren't viable targets (the pass would be a turnover). A real shoot-vs-pass policy must
+model pass risk and defensive reaction. What this *does* show: the verified shot-quality model carries a
+sensible decision signal — it overwhelmingly endorses the shots players take and flags the egregious passed-
+up looks — which is exactly what the retired RL agent claimed to do but couldn't (it tied a coin flip).
+Reproduce: `venv/bin/python passing_check.py`.

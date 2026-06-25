@@ -74,6 +74,11 @@ and **dropped** (it worsens calibration to ECE 0.044).
   (actual 77%), contested rim 0.50 (50%), open-vs-contested separates at every distance band (model and
   reality), calibration holds per-bin (rated 0.76 → 74% made), and half-court heaves read ~0.1–0.3. Six
   real plays are rendered with the model's verdict in `shot_quality_realplays.png`.
+- **Decision signal — "pass to the open guy?"** (`passing_check.py`): scoring every offensive player's shot
+  opportunity at the release frame, the model **endorses the shooter's choice ~70% of the time** and flags
+  the clear passed-up looks (e.g. a contested 0.28 miss with an open 0.84 teammate). *Descriptive upper
+  bound, not a passing policy* — a real policy must model pass risk + defensive rotation. Figure:
+  `shot_quality_passing.png`.
 - **Adversarial multi-agent review (6 skeptics + judge):** verdict **SURVIVES_WITH_CORRECTIONS** — 5/6
   lenses (leakage, split, metrics, features, calibration) landed nothing and independently reproduced the
   exact headline numbers; the two minor wording corrections they did force are already applied here. See
@@ -120,6 +125,7 @@ venv/bin/python autonomous_detect.py eval  # deployed AUC under tracking-inferre
 venv/bin/python model_behavior.py          # shot-quality map + distance/openness curves + deploy ladder
 venv/bin/python realplay_check.py          # real-shot sanity: categories vs actual FG%, calibration, red flags
 venv/bin/python realplay_viz.py            # render 6 real plays with the model's verdict
+venv/bin/python passing_check.py           # "pass to the open guy?" — score every option at the shot moment
 ```
 
 Environment: `./venv` (Python 3.14, sklearn 1.8, numpy 2.4). Raw SportVU `.7z` logs at
