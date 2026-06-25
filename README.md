@@ -12,6 +12,12 @@ An offline RL system that learns when to shoot and who to pass to in NBA possess
 
 **Best model:** Dueling DQN with PBRS reward (`results_v9/pbrs_lr1e4/dueling_dqn_weights.pth`).
 
+> **The honest arc of this project:** the RL agent was scored on a circular proxy (see the caveat below);
+> a forensic audit proved it carries no real shot-outcome signal; and a re-segmentation of the raw tracking
+> produced a **verified, calibrated shot-quality model (AUC 0.646 deployable / 0.671 best)** that replaces
+> it. See [The repaired model](#the-repaired-model--a-real-verified-shot-quality-model-the-constructive-payoff)
+> and `MODEL_CARD.md`.
+
 > **⚠️ Evaluation caveat (2026-06 audit).** The headline "EPSA" metric is a **circular proxy**: it
 > is the cumulative PBRS-shaped *reward* the agent trains on (`evaluate_and_compare.py:103-116`) and
 > never looks at a real shot outcome. Re-scored honestly on realized `shot_made` over the held-out
@@ -55,6 +61,33 @@ above is after a negative-slope Platt re-orientation. Proper scoring rules, not 
 The trained model carries no measurable shot-outcome signal on this data; the diagnosed ceiling is
 the segmentation pipeline, not the algorithm. Best weights: `results_v9/pbrs_lr1e4/dueling_dqn_weights.pth`
 
+## The repaired model — a real, verified shot-quality model (the constructive payoff)
+
+The audit's diagnosis was *the segmentation pipeline, not the algorithm, is the ceiling.* We **fixed it
+and proved the constructive half.** Re-segmenting the raw SportVU tracking with correct shot attribution
+(shooter = PBP `PLAYER1_ID` by EVENTNUM; ball-at-rim release localization; nearer-basket direction-free
+distance — immune to the reflection bug that corrupted 44% of the old distances) and rich, reflection-immune
+release-frame features (shot angle, shooter velocity, contest angle, lane occupancy, closing speed,
+re-derived shot clock) yields a **calibrated P(make) model that actually works** — graded on real
+`shot_made`, same held-out games as the RL model:
+
+| model | log-loss | ECE | AUC |
+|---|---|---|---|
+| broken RL `pbrs_lr1e4` | 0.6876 | — | 0.502 *(coin flip)* |
+| **TRACK-ONLY** — tracking features only, no PBP text *(deployable)* | **0.6433** | **0.0089** | **0.646** |
+| **BEST** — + PBP true distance | **0.6263** | 0.0117 | **0.671** |
+
+Both are in the realistic 0.62–0.68 band for NBA shot quality. **Verified:** every feature group is
+significant (paired game-level bootstrap), a shuffled-label control collapses to AUC 0.502 (signal is
+genuine), a **6-skeptic adversarial review** returned *SURVIVES_WITH_CORRECTIONS*, the AUC is split-invariant
+(0.641 ± 0.002 over 6 random splits), and the model behaves like basketball (radial shot-quality map,
+distance decay, openness effect). A fully tracking-only pipeline (shooter inferred from tracking, ~60%
+accurate) still reaches AUC **0.582** — graceful degradation, decisively above the broken 0.502.
+
+→ **`MODEL_CARD.md`** (the shipped model), **`SHOT_QUALITY_VERIFICATION.md`** (adversarial review +
+robustness + deployability), figures in `verdict_scripts/figures/shot_quality_{deliverable,behavior}.png`.
+Build: `resegment_v2.py run` → `shot_quality.py --save` → `predict_shot_quality.py`.
+
 ## Project Structure
 
 ```
@@ -73,6 +106,17 @@ demo.py                   # CLI demo for presentations
 02_segment_possessions.py # Process SportVU tracking data into possessions
 config.yaml               # All hyperparameters
 test_components.py        # 28 unit tests
+
+# --- the repaired shot-quality model (the constructive result) ---
+resegment_v2.py           # enhanced raw re-segmentation: correct attribution + rich tracking features
+shot_features.py          # canonical release-frame feature formulas (single source of truth)
+shot_quality.py           # calibrated model + ablation + leakage/importance verification [--save]
+predict_shot_quality.py   # inference on the saved artifact (no train/serve skew)
+robustness_check.py       # split-robustness across random game splits
+autonomous_detect.py      # deployability: tracking-inferred shooter -> deployed AUC
+make_figures.py / model_behavior.py  # deliverable + behavior figures
+evaluate_outcomes.py      # outcome-grounded eval library (replaces the circular EPSA)
+MODEL_CARD.md             # the shipped model card
 ```
 
 ## Setup
