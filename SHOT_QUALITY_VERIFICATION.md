@@ -156,13 +156,24 @@ calibration, known-fact coherence, and a 5-skeptic nonsense-hunting workflow. **
 sound.** The dive caught + fixed one real data-hygiene bug and surfaced two minor, honestly-documented soft
 spots; nothing pathological.
 
-### V1. The segmentation is right — frame-by-frame (`shot_trace.py`)
+### V1. The segmentation is right — frame-by-frame (`shot_trace.py`) + at scale
 Everything rests on localizing the right shooter / release frame / trajectory. Gather→release→arrival strips
 of three real shots confirm it (`verdict_scripts/figures/trace_{contested,catchandshoot,layup}.png`):
 - **Contested 20-footer:** shooter 20.7 ft from the *correct* hoop (track_dist 20.7 vs PBP 21), a defender
   2.3 ft away, the ball rises from his hands (z 3→11) and arcs to the rim (z 13 apex). ✓
 - **Corner-3:** shooter parked in the corner (~22 ft, the corner-3 distance), ball arcs to a 15 ft apex. ✓
 - **Layup:** shooter at the rim, ball up and through. ✓
+
+At scale, the skeptic's independent re-parse of all 74,288 shots is a **strong confirmation**: shooter ==
+PBP `PLAYER1_ID` on **100%** of rows (made/is3 also 100%), `track_dist` == distance(release, nearer basket)
+on **every** row (max diff 0.000), **0** releases on the far side of midcourt, and a raw 6-game trace
+reproduces the release coords from the `.7z` 100% and finds a real ball-at-rim frame for 92% of shots — so
+the errors are release-frame *offsets*, not fabricated shots. **Honest caveat:** the track-distance tail is
+concentrated in **blocked shots** (0.45% get physically off-court release coords — a batted ball corrupts
+localization) and **layups/drives** (mis-localized >8 ft ~14.5% of the time — the drive grabs a non-release
+frame, giving a true rim attempt a too-large `track_dist`). Both are TRACK-only weaknesses the BEST model
+(true PBP distance) corrects, and the restricted-area zone stays well-calibrated (60.8% vs 59.8% actual)
+because mis-localized layups simply fall into the mid bins rather than biasing the rim bin.
 
 ### V2. Features mean what they claim (`feature_overlay.py`)
 On real release frames the **contest-line length equals `contest`**, the ✕-marked defenders sit exactly in
@@ -189,10 +200,12 @@ correlates **r = 0.49** with actual FG% across 203 high-volume shooters (the mod
 this is pure shot-context discrimination).
 
 ### V5. Nonsense hunt (5-skeptic workflow) — findings
-- **FIXED — velocity/sentinel hygiene.** Raw tracking emitted impossible velocities (`shooter_speed` up to
-  **751 ft/s**, `speed_to_basket` to −682) from glitch frames, and a 99 ft "no lane defender" sentinel fed
-  as a magnitude. Now **clipped to physical ranges in `featurize_row`** (speed ≤30, contest ≤40, lane ≤15).
-  Headline unchanged (TRACK 0.647 / BEST 0.672); leakage control still genuine (shuffled 0.494 vs 0.647).
+- **FIXED — velocity/sentinel/coord hygiene.** Raw tracking emitted impossible velocities (`shooter_speed`
+  up to **751 ft/s**, `speed_to_basket` to −682) from glitch frames, a 99 ft "no lane defender" sentinel fed
+  as a magnitude, and **0.45% off-court release coords** from blocked shots. Now **clamped to physical ranges
+  in `featurize_row`** (speed ≤30, contest ≤40, lane ≤15, release on-court). Headline unchanged (TRACK 0.647
+  / BEST 0.672; the coord clamp is exactly a no-op since `is3_geom` is inert); leakage control still genuine
+  (shuffled 0.494 vs 0.647).
 - **CAVEAT — floater over-prediction.** The TRACK model rates 4–8 ft paint runners/floaters **43.8% vs 36.7%
   actual** (the short-range "floater dip" below the layup→mid interpolation is smoothed). BEST (true distance)
   is fine (39.2%). A documented soft spot of the deployable model.

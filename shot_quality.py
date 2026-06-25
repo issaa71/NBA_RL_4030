@@ -86,7 +86,7 @@ def featurize_row(row):
     garbage value reaches the model. (Found by the deep contextual sense-check.)"""
     f = {}
     f["td"] = _g(row, "track_dist")
-    rx, ry = _g(row, "rel_x"), _g(row, "rel_y")
+    rx, ry = _clip(_g(row, "rel_x"), 0.0, 94.0), _clip(_g(row, "rel_y"), 0.0, 50.0)  # clamp off-court (blocked shots)
     f["is3_geom"] = geom_is3(rx, ry) if not (np.isnan(rx) or np.isnan(ry)) else np.nan
     f["angle"] = _g(row, "angle_deg")
     f["contest"] = _clip(_g(row, "contest"), 0.0, 40.0)          # >halfcourt = tracking glitch
