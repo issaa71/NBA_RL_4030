@@ -99,7 +99,7 @@ def main():
     rng = [("broken RL", 0.502, "#d9534f"),
            ("autonomous\n(tracking-only)", auto["deployed_auc_all"], "#e8a35c"),
            ("correct-id\nsubset", auto["deployed_auc_idcorrect"], "#c8b84a"),
-           ("PBP-attributed\n(deployable)", 0.646, "#2c5f8a"),
+           ("PBP-attributed\n(deployable)", 0.647, "#2c5f8a"),
            ("BEST\n(+PBP dist)", 0.671, "#1f4e79")]
     labels = [r[0] for r in rng]; vals = [r[1] for r in rng]; cols = [r[2] for r in rng]
     axD.bar(range(len(rng)), vals, color=cols, edgecolor="black", lw=0.6)

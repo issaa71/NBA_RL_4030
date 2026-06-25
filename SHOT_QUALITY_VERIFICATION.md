@@ -29,9 +29,10 @@ score, and recompute metrics with the agent's *own* code — not trusting the pr
    tracking-based shot detector and shooter identifier — neither built nor evaluated. (Applied in
    `MODEL_CARD.md` §1/§4, `RESULTS_NEXT_SESSION.md` Step E.)
 
-2. **Distance-agreement stats tightened to reproduced values.** `track_dist` vs PBP distance:
-   mean \|err\| **3.65 ft** (median 1.63, corr **0.77**, n=71,503) — not the optimistic ~3.4 ft / ~0.8
-   carried over from a single-game probe. (Applied in `MODEL_CARD.md` §3, `RESULTS_NEXT_SESSION.md` Step E.)
+2. **Distance-agreement stats tightened to reproduced values.** `track_dist` vs PBP distance was 3.65 ft /
+   corr 0.77 at review time (not the optimistic ~3.4 ft / ~0.8 from a single-game probe); the later
+   release-localization fix (§3 below) further improved it to **3.08 ft / corr 0.82** (n=71,514). (Applied
+   in `MODEL_CARD.md` §3, `RESULTS_NEXT_SESSION.md` Step E.)
 
 ## Confirmed (reproduced independently by the judge)
 
@@ -63,11 +64,44 @@ so raw HistGBM is fit):
 
 | | tail split | 6 random splits (mean ± sd) | range |
 |---|---|---|---|
-| TRACK-ONLY | 0.646 | **0.641 ± 0.002** | 0.637–0.643 |
-| BEST | 0.670 | **0.668 ± 0.003** | 0.663–0.672 |
+| TRACK-ONLY | 0.648 | **0.640 ± 0.002** | 0.636–0.643 |
+| BEST | 0.669 | **0.665 ± 0.002** | 0.662–0.667 |
 
 The result is essentially split-invariant; the tail-split headline is representative, sitting a hair
 above the random-split mean.
+
+### 3. Real-play validation — does it make sense on ACTUAL shots? (`realplay_check.py`, `realplay_viz.py`)
+
+Statistics and synthetic grids can hide nonsense. So we scored **real** re-segmented shots and
+interrogated them like a coach. The model behaves:
+
+| real-shot category (held-out) | model P(make) | **actual FG%** |
+|---|---|---|
+| wide-open rim (<4 ft, def ≥5 ft) | 0.803 | **77.1%** |
+| contested rim (<4 ft, def <2 ft) | 0.497 | **49.6%** |
+| open long-2 (18–23 ft, def ≥6 ft) | 0.434 | **43.0%** |
+| contested long-2 (18–23 ft, def <3 ft) | 0.343 | **34.8%** |
+| open 3 (def ≥6 ft) | 0.403 | **38.7%** |
+| contested 3 (def <3 ft) | 0.316 | **28.5%** |
+| half-court+ heave (≥32 ft) | 0.285 *(track)* / 0.089 *(best)* | **10.5%** |
+
+- **Contested < open at every distance band**, in the model *and* in reality (e.g. 16–23 ft: open
+  model 0.43 / actual 43% vs contested 0.35 / actual 36%).
+- **Calibrated on real plays**, not just in aggregate: shots the model rated ~0.25/0.36/0.43/0.57/0.76
+  went in 25/36/42/58/74% of the time.
+- The highest-rated real shots are open layups (P≈0.95, made); the lowest are long contested jumpers.
+- `realplay_viz.py` renders six real plays on the court (all 10 players + ball) with the model's verdict
+  vs the outcome → `verdict_scripts/figures/shot_quality_realplays.png`.
+
+**A real bug this surfaced, and the fix.** Real-play validation caught the deployable model over-rating
+**half-court heaves** (a 47-ft shot scored 0.75). Root cause: the re-segmentation's release-search window
+(1.2 s) was shorter than a long shot's flight time, so ~23% of long shots were mis-localized to a near-rim
+frame → a tiny, wrong `track_dist`. Fixed (`resegment_v2.locate_shot`): take the **last in-hands frame
+within 3 s** of arrival. Result: the >30 ft gate tightened 3.78% → **3.04%**, the worst heave dropped
+0.75 → ~0.6, and the headline metrics were unchanged (TRACK 0.647 / BEST 0.671). **Residual caveat:** ~0.4%
+of shots (airball heaves that never reach the rim) still mis-localize and are over-rated by the
+tracking-only-distance model; the **BEST model (true PBP distance) scores all of them correctly** (47 ft →
+0.01). For production, prefer PBP distance for long shots when available.
 
 ### 2. Deployability — cost of a tracking-only shooter identifier, measured (`autonomous_detect.py`)
 
@@ -80,15 +114,15 @@ that inferred shooter exactly as training does, and the 14 features are recomput
 
 | scenario | shooter-id acc | deployed AUC | log-loss | ECE |
 |---|---|---|---|---|
-| PBP-attributed shooter (reference) | 100% | **0.646** | 0.6433 | 0.009 |
-| **tracking-inferred shooter — ALL** | 60.3% | **0.582** | 0.6823 | 0.052 |
-| └ shooter-id correct | — | **0.625** | 0.6554 | 0.015 |
-| └ shooter-id wrong | — | 0.528 | 0.7230 | 0.115 |
+| PBP-attributed shooter (reference) | 100% | **0.647** | 0.6432 | 0.009 |
+| **tracking-inferred shooter — ALL** | 60.3% | **0.590** | 0.6798 | 0.048 |
+| └ shooter-id correct | — | **0.630** | 0.6536 | 0.014 |
+| └ shooter-id wrong | — | 0.538 | 0.7195 | 0.109 |
 
 (Held-out test games, 12,560 shots; window swept — shooter-id plateaus at ~61% for the nearest-ball
-heuristic.) Reading: on correctly-identified shots the model holds at **0.625**, near the 0.646 reference,
-so the **0.064 AUC deployment cost is almost entirely shooter-id error** — wrong-id shots drop to ~chance
-(0.528) because the features are computed for the wrong player. Even fully tracking-only, **0.582 still
+heuristic.) Reading: on correctly-identified shots the model holds at **0.630**, near the 0.647 reference,
+so the **0.056 AUC deployment cost is almost entirely shooter-id error** — wrong-id shots drop to ~chance
+(0.538) because the features are computed for the wrong player. Even fully tracking-only, **0.590 still
 decisively beats the broken RL pipeline (0.502) and the base rate (0.500)** — the model degrades
 gracefully. Closing the gap needs ball-possession tracking (not a single-frame nearest-player rule);
 fully-**unsupervised** shot DETECTION (timing, without PBP) is a separate, harder CV problem left as

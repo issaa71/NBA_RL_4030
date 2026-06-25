@@ -16,8 +16,8 @@ artifact:
 
 | variant | feature values | use | AUC | log-loss | Brier | ECE |
 |---|---|---|---|---|---|---|
-| **TRACK-ONLY** (tracking-only features) | 14 tracking-derived features, **no PBP text** | score quality of a detected shot from tracking alone (web demo) | **0.646** | 0.6433 | 0.2264 | 0.0089 |
-| **BEST** (scientific ceiling) | the 14 + PBP true distance + is_3 | best achievable estimate | **0.671** | 0.6263 | 0.2189 | 0.0117 |
+| **TRACK-ONLY** (tracking-only features) | 14 tracking-derived features, **no PBP text** | score quality of a detected shot from tracking alone (web demo) | **0.647** | 0.6432 | 0.2262 | 0.0085 |
+| **BEST** (scientific ceiling) | the 14 + PBP true distance + is_3 | best achievable estimate | **0.671** | 0.6289 | 0.2199 | 0.0109 |
 
 Held-out test = **12,551 shots across 126 games** (the env's sorted-tail split, the exact games the RL
 model was scored on), realized FG% 43.9%. Both variants are **calibrated** (HistGradientBoosting +
@@ -26,7 +26,7 @@ span ~0.06 → ~0.92 predicted make-probability while tracking the calibration d
 
 **Reference points on the identical metric:** base-rate constant AUC 0.500 (log-loss 0.6857); broken RL
 `pbrs_lr1e4` AUC 0.502 (ties the constant); prior session's best repaired model AUC 0.636. The deployable
-TRACK-ONLY model (0.646) already passes the prior ceiling **without** PBP text; BEST reaches 0.671, in the
+TRACK-ONLY model (0.647) already passes the prior ceiling **without** PBP text; BEST reaches 0.671, in the
 realistic 0.62–0.68 band for NBA shot-quality models.
 
 ## 2. Features
@@ -57,17 +57,23 @@ and **dropped** (it worsens calibration to ECE 0.044).
   whole test games; CI excludes 0): location → +contest/lane → +velocity → +shot-clock each improve
   log-loss AND Brier; BEST beats TRACK-ONLY. (Exceptions, reported: shot angle ties; skill prior hurts.)
 - **Leakage control:** shuffling TRAIN labels and refitting collapses test AUC to **0.502** (6 seeds, range
-  0.488–0.526) vs the real **0.646** — a +0.145 gap ⇒ the signal is genuine, not memorized.
+  0.488–0.526) vs the real **0.647** — a +0.145 gap ⇒ the signal is genuine, not memorized.
 - **No outcome peeking:** the made/miss label comes only from PBP `EVENTMSGTYPE` (1 made / 2 missed),
   independent of the tracking geometry used for the features; the ball reaches the rim for makes and
   misses alike, so localization does not see the outcome.
-- **Re-segmentation sanity:** re-derived track-distance vs PBP distance mean |err| = **3.65 ft**
-  (median 1.63, corr 0.77, n=71,503); 3.78% of shots beyond 30 ft (PASS the <5% gate; vs 44% in the broken
-  pipeline); re-derived shot clock has correct physics (FG% rises monotonically 39%→47% from late-clock to
-  fresh-clock; 6.4% pinned at 24.0 vs the old 23.4%). `is3_geom` agrees with the PBP "3PT" call 89.7%.
+- **Re-segmentation sanity:** re-derived track-distance vs PBP distance mean |err| = **3.08 ft**
+  (median 1.46, corr **0.82**, n=71,514); 3.04% of shots beyond 30 ft (PASS the <5% gate; vs 44% in the
+  broken pipeline); re-derived shot clock has correct physics (FG% rises monotonically 39%→47% from
+  late-clock to fresh-clock; 6.4% pinned at 24.0 vs the old 23.4%). `is3_geom` agrees with the PBP "3PT"
+  call 90.4%. (The "last in-hands frame within 3 s" release localization — added after real-play validation
+  caught half-court mis-localization — improved corr 0.77→0.82 across the board, not just the tail.)
 - **Behaves like basketball** (`model_behavior.py` → `shot_quality_behavior.png`): the learned
   shot-quality map falls off radially from the rim with a 3-pt-line step, P(make) decreases monotonically
   with distance, and rises with defender openness — sensible structure, not a black box.
+- **Sane on REAL plays** (`realplay_check.py`, `realplay_viz.py`): on held-out shots, wide-open rim 0.80
+  (actual 77%), contested rim 0.50 (50%), open-vs-contested separates at every distance band (model and
+  reality), calibration holds per-bin (rated 0.76 → 74% made), and half-court heaves read ~0.1–0.3. Six
+  real plays are rendered with the model's verdict in `shot_quality_realplays.png`.
 - **Adversarial multi-agent review (6 skeptics + judge):** verdict **SURVIVES_WITH_CORRECTIONS** — 5/6
   lenses (leakage, split, metrics, features, calibration) landed nothing and independently reproduced the
   exact headline numbers; the two minor wording corrections they did force are already applied here. See
@@ -79,16 +85,20 @@ and **dropped** (it worsens calibration to ECE 0.044).
   attribution** in the training data used PBP (EVENTNUM + game clock + PLAYER1_ID); "TRACK-ONLY" refers to
   the **feature values**, not to detecting/attributing the shot. **Measured deployment cost**
   (`autonomous_detect.py`): inferring the shooter from tracking alone (~60% accurate) lowers the deployed
-  AUC 0.646 → **0.582** (0.625 on correctly-identified shots) — still far above the broken RL 0.502;
+  AUC 0.647 → **0.590** (0.630 on correctly-identified shots) — still far above the broken RL 0.502;
   the gap is almost entirely shooter-id error. Fully-unsupervised shot detection (timing) is a further,
   harder problem, left as documented future work. This is standard for shot-quality models.
-- **Robustness:** the AUC is split-invariant — over 6 random game splits TRACK-ONLY is 0.641 ± 0.002 and
-  BEST 0.668 ± 0.003 (`robustness_check.py`); the tail-split headline is representative, not a fluke.
-- AUC 0.646–0.671 is **good, not magic.** Make-probability is inherently noisy; the contest/clock/velocity
+- **Robustness:** the AUC is split-invariant — over 6 random game splits TRACK-ONLY is 0.640 ± 0.002 and
+  BEST 0.665 ± 0.002 (`robustness_check.py`); the tail-split headline is representative, not a fluke.
+- AUC 0.647–0.671 is **good, not magic.** Make-probability is inherently noisy; the contest/clock/velocity
   gains are statistically significant but individually small (Δlog-loss ≈ 0.008 each).
 - The RL-vs-repaired comparison is over the **same games** but slightly different shot **subsets**
   (tracking-matched ≈12.5k vs the RL model's ≈20k terminal shots) — all held-out, all real outcomes; the
-  0.502 → 0.646/0.671 jump is fair but not the identical shot set.
+  0.502 → 0.647/0.671 jump is fair but not the identical shot set.
+- **Half-court heaves (deployable model):** ~0.4% of shots are airball heaves that never reach the rim, so
+  the tracking release localizer mis-derives their `track_dist` and the TRACK-ONLY model can over-rate them
+  (worst observed ~0.6 after the localization fix, down from 0.75). The **BEST model (true PBP distance)
+  scores all of them correctly** (47 ft → 0.01); prefer PBP distance for long shots in production.
 - Layup/dunk PBP distance is a **1 ft proxy** (the text has no number) — fine for makes, flattens near-rim
   variation; `td` (tracking) partly compensates in TRACK-ONLY.
 - Velocity/closing features have ~5% missing (frame gaps); HistGradientBoosting handles NaN natively.
@@ -108,6 +118,8 @@ venv/bin/python robustness_check.py        # split-robustness (6 random splits)
 venv/bin/python autonomous_detect.py run   # deployability: infer shooter from tracking (~130s)
 venv/bin/python autonomous_detect.py eval  # deployed AUC under tracking-inferred shooter
 venv/bin/python model_behavior.py          # shot-quality map + distance/openness curves + deploy ladder
+venv/bin/python realplay_check.py          # real-shot sanity: categories vs actual FG%, calibration, red flags
+venv/bin/python realplay_viz.py            # render 6 real plays with the model's verdict
 ```
 
 Environment: `./venv` (Python 3.14, sklearn 1.8, numpy 2.4). Raw SportVU `.7z` logs at

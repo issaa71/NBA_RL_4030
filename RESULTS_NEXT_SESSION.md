@@ -305,9 +305,10 @@ detector + shooter identifier — not built/evaluated.)
 ball-at-rim release localization, nearer-basket direction-free distance) and adds, all at the release
 frame and reflection-immune: shot **angle**, **shooter velocity** + speed-toward-basket, **contest angle**,
 **lane occupancy** (defender perpendicular distance to the shooter→basket segment), **closing speed**,
-defenders within 4/6 ft, re-derived shot/game clock. Validation gate **<5% >30 ft: PASS (3.78%)**;
-re-derived track-distance vs PBP distance mean |err| **3.65 ft** (median 1.63, corr 0.77, n=71,503);
-re-derived shot clock now monotone (FG% 39%→47% late→fresh clock, 6.4% pinned at 24.0).
+defenders within 4/6 ft, re-derived shot/game clock. Validation gate **<5% >30 ft: PASS (3.04%)**;
+re-derived track-distance vs PBP distance mean |err| **3.08 ft** (median 1.46, corr **0.82**, n=71,514);
+re-derived shot clock now monotone (FG% 39%→47% late→fresh clock, 6.4% pinned at 24.0). (The release is
+localized as the **last in-hands frame within 3 s** of arrival — see the real-play validation note below.)
 
 **The model** (`shot_quality.py`, calibrated `HistGradientBoostingClassifier`, calibration method picked by
 CV log-loss; graded on real `shot_made`, same 126 held-out games, 12,551 test shots, paired game-level
@@ -317,29 +318,37 @@ bootstrap):
 |---|---|---|---|---|---|
 | base-rate | 0.6857 | 0.2463 | 0.0024 | 0.500 | — |
 | RL `pbrs_lr1e4` | 0.6876 | — | — | 0.502 | ties chance |
-| loc (track-dist + is3_geom) | 0.6723 | 0.2397 | 0.0064 | 0.582 | **SIG > base** |
-| + shot angle | 0.6716 | 0.2393 | 0.0066 | 0.585 | tie (angle adds nothing) |
-| + contest / lane | 0.6596 | 0.2337 | 0.0064 | 0.614 | **SIG** |
-| + velocity | 0.6516 | 0.2301 | 0.0087 | 0.631 | **SIG** |
-| **TRACK-ONLY (+ shot clock)** | **0.6433** | **0.2264** | **0.0089** | **0.646** | **SIG — deployable, no PBP text** |
-| **BEST (+ PBP true distance/is3)** | **0.6263** | **0.2189** | **0.0117** | **0.671** | **SIG > track-only** |
-| BEST + skill prior | 0.6379 | 0.2240 | 0.0438 | 0.662 | WORSE (skill dropped) |
+| loc (track-dist + is3_geom) | 0.6697 | 0.2384 | 0.0042 | 0.587 | **SIG > base** |
+| + shot angle | 0.6689 | 0.2380 | 0.0047 | 0.594 | tie (angle adds nothing) |
+| + contest / lane | 0.6585 | 0.2332 | 0.0083 | 0.614 | **SIG** |
+| + velocity | 0.6520 | 0.2302 | 0.0086 | 0.632 | **SIG** |
+| **TRACK-ONLY (+ shot clock)** | **0.6432** | **0.2262** | **0.0085** | **0.647** | **SIG — deployable, no PBP text** |
+| **BEST (+ PBP true distance/is3)** | **0.6289** | **0.2199** | **0.0109** | **0.671** | **SIG > track-only** |
+| BEST + skill prior | 0.6398 | 0.2246 | 0.0428 | 0.660 | WORSE (skill dropped) |
 
-- **The deployable TRACK-ONLY model (AUC 0.646) already passes the prior session's best (0.636) — without
+- **The deployable TRACK-ONLY model (AUC 0.647) already passes the prior session's best (0.636) — without
   PBP text** — and the BEST model reaches **0.671**, in the realistic 0.62–0.68 band for NBA shot quality.
   Prior tracking-only was 0.600; the new geometry/velocity/clock features lift it +0.046.
 - **Every feature group is individually significant** (paired bootstrap CI excludes 0) except shot angle
   (no gain; subsumed by distance + is3). **Skill prior still hurts** (ECE 0.044) → dropped, as before.
-- **Leakage control:** shuffled-train-label TRACK-ONLY AUC **0.502** (range 0.488–0.526) vs real 0.646 ⇒
+- **Leakage control:** shuffled-train-label TRACK-ONLY AUC **0.502** (range 0.488–0.526) vs real 0.647 ⇒
   +0.145 gap, signal is genuine. **Permutation importance:** distance ≫ lane > shot-clock > contest ≈
   speed-to-basket > closing > speed.
 - Calibration spans ~0.06 → ~0.92 predicted while tracking the diagonal (Panel B of the deliverable figure).
-- **Split-robustness** (`robustness_check.py`): over 6 random game splits TRACK 0.641±0.002 / BEST
-  0.668±0.003 — the tail-split headline is representative, not a fluke.
+- **Split-robustness** (`robustness_check.py`): over 6 random game splits TRACK 0.640±0.002 / BEST
+  0.665±0.002 — the tail-split headline is representative, not a fluke.
 - **Deployability** (`autonomous_detect.py`): inferring the shooter from tracking alone (~60% acc, shot
-  timing still PBP-anchored) gives a fully-tracking-only deployed AUC **0.582** (0.625 on correctly-ID'd
-  shots) — still far above the broken RL 0.502; the 0.064 gap is almost entirely shooter-id error.
+  timing still PBP-anchored) gives a fully-tracking-only deployed AUC **0.590** (0.630 on correctly-ID'd
+  shots) — still far above the broken RL 0.502; the 0.056 gap is almost entirely shooter-id error.
   Fully-unsupervised shot DETECTION (timing) is harder future work.
+- **Real-play validation** (`realplay_check.py`, `realplay_viz.py`): on REAL held-out shots the model is
+  sane — wide-open rim 0.80 (actual 77%), contested rim 0.50 (50%), open>contested at every distance band
+  (model and reality), per-bin calibration holds (rated 0.76 → 74% made). This **caught a real bug** — the
+  deployable model over-rated half-court heaves because ~23% of long shots were mis-localized to a near-rim
+  frame (tiny wrong `track_dist`). **Fixed** (`locate_shot`: last in-hands frame within 3 s): the >30 ft
+  gate tightened 3.78%→3.04%, distance corr improved 0.77→0.82 *across the board*, headline AUC unchanged
+  (0.647/0.671). Residual: ~0.4% airball heaves still over-rated by TRACK-ONLY; the BEST model (true
+  distance) handles them (47 ft → 0.01). Visual: `verdict_scripts/figures/shot_quality_realplays.png`.
 
 **Artifacts:** `eval_cache/shot_quality_model.pkl` (both variants + calibrators + held-out metrics),
 `predict_shot_quality.py` (inference, no train/serve skew — shares `featurize_row`), `MODEL_CARD.md`,
@@ -351,7 +360,7 @@ bootstrap):
 
 1. **Re-segmentation + model: DONE** — the SHOT table is rebuilt with rich tracking features
    (`resegment_v2.py` → `eval_cache/reseg_shots_v2.pkl`) and the **shippable model is built and verified**
-   (Step E: **TRACK-ONLY AUC 0.646 deployable, BEST 0.671**; artifact `eval_cache/shot_quality_model.pkl`,
+   (Step E: **TRACK-ONLY AUC 0.647 deployable, BEST 0.671**; artifact `eval_cache/shot_quality_model.pkl`,
    inference `predict_shot_quality.py`, `MODEL_CARD.md`). What remains is the full-dataset productionization:
    - Fold the corrected attribution (shooter = PBP `PLAYER1_ID`, ball-at-rim release localization,
      nearer-basket distance) + `robust_offensive_direction()` back into `02_segment_possessions.py` so
@@ -381,7 +390,7 @@ venv/bin/python stepD_model.py              # Step D.2 — PBP-anchored shot-qua
 venv/bin/python stepD_resegment.py run      # Step D.2 — raw re-segmentation (~10 min -> reseg_shots.pkl)
 venv/bin/python stepD_model_full.py         # Step D.2 — tracking-aware model (AUC 0.636, verified)
 venv/bin/python resegment_v2.py run         # Step E — ENHANCED re-seg (~130s, 8 workers -> reseg_shots_v2.pkl)
-venv/bin/python shot_quality.py --save      # Step E — best calibrated model (TRACK-ONLY 0.646 / BEST 0.671)
+venv/bin/python shot_quality.py --save      # Step E — best calibrated model (TRACK-ONLY 0.647 / BEST 0.671)
 venv/bin/python predict_shot_quality.py     # Step E — inference smoke test
 venv/bin/python make_figures.py             # Step E — 3-panel deliverable figure
 ```

@@ -82,20 +82,24 @@ def infer_locate(event, ptime, period):
     if not pmin:
         return None
     rpid = min(pmin, key=lambda k: pmin[k][0])
-    # re-localize the release EXACTLY as resegment_v2 does for the (now inferred) shooter — min
-    # ball-to-shooter distance in (arr, arr+1.2] — so feature math matches training and the only
-    # remaining error vs the PBP-given pipeline is the shooter-id itself.
-    rel_i = pmin[rpid][1]; rel_bsh = None
+    # re-localize the release EXACTLY as resegment_v2 does for the (now inferred) shooter — the latest
+    # in-hands (<=3 ft) frame within 3 s of arrival (long-shot safe) — so feature math matches training
+    # and the only remaining error vs the PBP-given pipeline is the shooter-id itself.
+    rel_i = pmin[rpid][1]; rel_gc = None; fb_i = None; fb = None
     for i in ci:
         gc = M[i][2]
-        if not (arr < gc <= arr + 1.2):
+        if not (arr < gc <= arr + 3.0):
             continue
         pl, b = frame_players(M[i])
         if b is None or rpid not in pl:
             continue
         bsh = np.hypot(b[0] - pl[rpid][1], b[1] - pl[rpid][2])
-        if rel_bsh is None or bsh < rel_bsh:
-            rel_bsh = bsh; rel_i = i
+        if fb is None or bsh < fb:
+            fb = bsh; fb_i = i
+        if bsh <= 3.0 and (rel_gc is None or gc < rel_gc):
+            rel_gc = gc; rel_i = i
+    if rel_i is None:
+        rel_i = fb_i
     rel = M[rel_i]; pl, _ = frame_players(rel)
     prev_pl = None; dt = None
     if rel_i > 0:

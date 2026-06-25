@@ -14,7 +14,7 @@ An offline RL system that learns when to shoot and who to pass to in NBA possess
 
 > **The honest arc of this project:** the RL agent was scored on a circular proxy (see the caveat below);
 > a forensic audit proved it carries no real shot-outcome signal; and a re-segmentation of the raw tracking
-> produced a **verified, calibrated shot-quality model (AUC 0.646 deployable / 0.671 best)** that replaces
+> produced a **verified, calibrated shot-quality model (AUC 0.647 deployable / 0.671 best)** that replaces
 > it. See [The repaired model](#the-repaired-model--a-real-verified-shot-quality-model-the-constructive-payoff)
 > and `MODEL_CARD.md`.
 
@@ -74,15 +74,16 @@ re-derived shot clock) yields a **calibrated P(make) model that actually works**
 | model | log-loss | ECE | AUC |
 |---|---|---|---|
 | broken RL `pbrs_lr1e4` | 0.6876 | — | 0.502 *(coin flip)* |
-| **TRACK-ONLY** — tracking features only, no PBP text *(deployable)* | **0.6433** | **0.0089** | **0.646** |
-| **BEST** — + PBP true distance | **0.6263** | 0.0117 | **0.671** |
+| **TRACK-ONLY** — tracking features only, no PBP text *(deployable)* | **0.6432** | **0.0085** | **0.647** |
+| **BEST** — + PBP true distance | **0.6289** | 0.0109 | **0.671** |
 
 Both are in the realistic 0.62–0.68 band for NBA shot quality. **Verified:** every feature group is
 significant (paired game-level bootstrap), a shuffled-label control collapses to AUC 0.502 (signal is
 genuine), a **6-skeptic adversarial review** returned *SURVIVES_WITH_CORRECTIONS*, the AUC is split-invariant
-(0.641 ± 0.002 over 6 random splits), and the model behaves like basketball (radial shot-quality map,
+(0.640 ± 0.002 over 6 random splits), it is sane on **real plays** (wide-open rim 0.80/actual 77%,
+contested 0.50/50%, half-court heaves ~0.1–0.3), and it behaves like basketball (radial shot-quality map,
 distance decay, openness effect). A fully tracking-only pipeline (shooter inferred from tracking, ~60%
-accurate) still reaches AUC **0.582** — graceful degradation, decisively above the broken 0.502.
+accurate) still reaches AUC **0.590** — graceful degradation, decisively above the broken 0.502.
 
 → **`MODEL_CARD.md`** (the shipped model), **`SHOT_QUALITY_VERIFICATION.md`** (adversarial review +
 robustness + deployability), figures in `verdict_scripts/figures/shot_quality_{deliverable,behavior}.png`.

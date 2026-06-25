@@ -142,20 +142,25 @@ def locate_shot(event, shooter, ptime, period):
     if arr_gc is None:
         arr_gc = moments[min(cand_idx, key=lambda i: abs(moments[i][2] - ptime))][2]
 
-    # release: in the 1.2 s before arrival (higher game clock), the frame where the ball is closest
-    # to the shooter (ball last in hands). Track the index so we can use the previous frame for velocity.
-    rel_i = None; rel_bsh = None
+    # release: the LAST time the ball was in the shooter's hands (<=3 ft) before the arrival — searching
+    # up to 3.0 s back so a long shot's flight (>1.2 s) is not mis-localized to a mid-flight frame near
+    # the rim (which gave half-court heaves a tiny, wrong track_dist). Fall back to the closest approach.
+    rel_i = None; rel_gc = None; fb_i = None; fb_bsh = None
     for i in cand_idx:
         gc = moments[i][2]
-        if not (arr_gc < gc <= arr_gc + 1.2):
+        if not (arr_gc < gc <= arr_gc + 3.0):
             continue
         pl, ball = _frame_players(moments[i])
         if ball is None or shooter not in pl:
             continue
         _, sx, sy = pl[shooter]
         bsh = np.hypot(ball[0] - sx, ball[1] - sy)
-        if rel_bsh is None or bsh < rel_bsh:
-            rel_bsh = bsh; rel_i = i
+        if fb_bsh is None or bsh < fb_bsh:
+            fb_bsh = bsh; fb_i = i
+        if bsh <= 3.0 and (rel_gc is None or gc < rel_gc):   # in hands; keep the latest (closest to arrival)
+            rel_gc = gc; rel_i = i
+    if rel_i is None:
+        rel_i = fb_i
     if rel_i is None:
         return None
 
