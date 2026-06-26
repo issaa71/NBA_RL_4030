@@ -188,10 +188,17 @@ def main():
             t = poss[-1]
             if t.get("action") != 0:
                 continue
-            v.append(float(t.get(key, default) or default))
+            val = t.get(key, default)
+            try:
+                val = float(val)
+            except (TypeError, ValueError):
+                val = default
+            if not np.isfinite(val):   # v2 release frames can have NaN cd/zfg (no defender etc.)
+                val = default
+            v.append(val)
         return np.asarray(v, np.float32)
-    dist_te = feat_arr(test_poss, "distance_to_basket", np.nan)
-    dist_tr = feat_arr(train_poss, "distance_to_basket", np.nan)
+    dist_te = feat_arr(test_poss, "distance_to_basket", 25.0)
+    dist_tr = feat_arr(train_poss, "distance_to_basket", 25.0)
     zfg_te = feat_arr(test_poss, "ball_handler_zone_fg_pct", 0.40)
     cd_te = feat_arr(test_poss, "closest_defender_dist", 6.0)
     proxy_te = zfg_te * np.minimum(cd_te / 6.0, 1.0)
