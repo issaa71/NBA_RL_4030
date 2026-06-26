@@ -37,9 +37,10 @@ is unobservable offline, so this judges shot **selection**, not pass quality or 
 
 - **All 5 non-degenerate configs out-select NBA behavior** (+0.19 to +0.32 PPP), holdout-confirmed —
   a clean flip from the *old* circular-reward agents, which **anti-selected** (Beat 1: −0.09).
-- **`bcq_outcome` collapsed to always-shoot** (99.9%): BCQ's behavior-cloning constraint on the
-  near-degenerate logged policy (every non-terminal action is pass-to-teammate-1) forces it to
-  endorse everything. An expected failure given the data, not a reward bug.
+- **`bcq_outcome` collapsed to always-shoot** (99.9%): the logged policy is degenerate (the
+  non-terminal action is **100% pass-to-teammate-1**), yet BCQ's behavior-cloning head *mis-learned* —
+  empirically it places ~99.8% mass on SHOOT at nearly every state, so the BCQ mask admits only
+  SHOOT (1.0 of 5 actions allowed). A degenerate offline-BCQ failure on this data, not a reward bug.
 - **Skill beyond the trivial heuristic is real but modest.** Most of the +0.2 gap is the 3-point-value
   effect that a one-line "shoot the best threes" rule also captures, but **4 of 5** configs beat that
   rule by a *statistically significant* margin (CI excludes 0): `sb110` +0.094, `dqn_outcome` +0.061,
