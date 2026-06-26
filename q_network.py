@@ -79,8 +79,11 @@ class QNetwork(nn.Module):
             nn.Linear(32, 32), nn.ReLU(),
         )
 
-        # Context: 11 game features + 2 BH velocity + BH embedding
-        ctx_dim = 13 + (embed_dim if num_players > 0 else 0)
+        # Context: 11 game features + 2 BH velocity + (v3enrich) n_extra + BH embedding
+        # v3enrich: 5 enriched continuous features (indices 73..continuous_dim-1) are
+        # concatenated into the context. n_extra = 0 for legacy 78-D (continuous_dim == 73).
+        self.n_extra = max(0, self.continuous_dim - 73)
+        ctx_dim = 13 + self.n_extra + (embed_dim if num_players > 0 else 0)
 
         # Shoot head: context + defender_pool → Q(shoot)
         shoot_input = ctx_dim + 32  # context + defender pool
@@ -138,8 +141,12 @@ class QNetwork(nn.Module):
             def_features.append(self.phi_defender(d_feat))
         def_pooled = torch.stack(def_features, dim=1).mean(dim=1)  # (batch, 32)
 
-        # --- Ball-handler context ---
-        ctx = torch.cat([context, bh_vel, bh_embed], dim=1)  # (batch, ctx_dim)
+        # --- Ball-handler context (v3enrich: append 5 enriched features when present) ---
+        if self.n_extra > 0:
+            extra = state[:, 73:self.continuous_dim]
+            ctx = torch.cat([context, bh_vel, extra, bh_embed], dim=1)  # (batch, ctx_dim)
+        else:
+            ctx = torch.cat([context, bh_vel, bh_embed], dim=1)  # (batch, ctx_dim)
 
         # --- Q(shoot) from context + defenders ---
         shoot_input = torch.cat([ctx, def_pooled], dim=1)

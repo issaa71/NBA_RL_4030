@@ -89,7 +89,11 @@ class NBAShootOrPassEnv(gym.Env):
         self.action_space = spaces.Discrete(self.num_actions)
 
         # --- Gymnasium Observation Space (v7: 78D = 73 continuous + 5 player IDs) ---
+        # v3enrich (config-gated): when continuous_dim > 73, 5 enriched features
+        # are appended at indices 73..(continuous_dim-1), pushing the 5 player IDs
+        # to continuous_dim..continuous_dim+5 (state_dim = continuous_dim + 5 = 83).
         state_dim = config["network"]["state_dim"]
+        self.continuous_dim = config["network"].get("continuous_dim", 73)
         low = np.array([
             # Original features (0-10)
             0.0,    # 0: grid_zone
@@ -146,6 +150,19 @@ class NBAShootOrPassEnv(gym.Env):
             # Player IDs (73-77)
             500.0, 500.0, 500.0, 500.0, 500.0,
         ], dtype=np.float32)
+
+        # v3enrich: when continuous_dim > 73, splice the 5 enriched feature bounds
+        # in BEFORE the 5 player IDs so IDs end up at continuous_dim..continuous_dim+5.
+        # Order: contest_angle, lane_occupancy, closing_speed, speed_to_basket, touch_time.
+        n_extra = self.continuous_dim - 73
+        if n_extra > 0:
+            enrich_low = np.array(
+                [0.0, 0.0, -25.0, -25.0, 0.0], dtype=np.float32)
+            enrich_high = np.array(
+                [180.0, 99.0, 25.0, 25.0, 10.0], dtype=np.float32)
+            low = np.concatenate([low[:73], enrich_low[:n_extra], low[73:]])
+            high = np.concatenate([high[:73], enrich_high[:n_extra], high[73:]])
+
         # Save raw bounds for state normalization
         self._obs_low = low
         self._obs_range = high - low
@@ -314,11 +331,26 @@ class NBAShootOrPassEnv(gym.Env):
             float(tm_pids[2]), float(tm_pids[3]),
         ], dtype=np.float32)
 
-        # Normalize continuous features (0-72) to [0, 1]
-        # Player IDs (73-77) are left as-is for embedding lookup
+        # v3enrich: when continuous_dim > 73, splice the 5 enriched terminal-point
+        # features in BEFORE the player IDs (NaN→0 sentinel; normalized below like
+        # any other continuous feature). When continuous_dim == 73, behave as today.
+        n_extra = self.continuous_dim - 73
+        if n_extra > 0:
+            enrich = np.array([
+                dp.get('contest_angle', 0.0),
+                dp.get('lane_occupancy', 0.0),
+                dp.get('closing_speed', 0.0),
+                dp.get('speed_to_basket', 0.0),
+                dp.get('touch_time', 0.0),
+            ], dtype=np.float32)
+            enrich = np.nan_to_num(enrich, nan=0.0)  # NaN (non-terminal) -> 0 sentinel
+            raw = np.concatenate([raw[:73], enrich[:n_extra], raw[73:]])
+
+        # Normalize continuous features to [0, 1]; player IDs left raw for embedding.
         normalized = (raw - self._obs_low) / self._obs_range
-        # Don't normalize player IDs — keep raw values
-        normalized[73:78] = raw[73:78]
+        # Don't normalize player IDs — keep raw values (now at continuous_dim..+5)
+        pid_start = self.continuous_dim
+        normalized[pid_start:pid_start + 5] = raw[pid_start:pid_start + 5]
         return normalized
 
     def _compute_epv(self, decision_point: dict) -> float:
