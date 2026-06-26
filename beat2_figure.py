@@ -24,9 +24,12 @@ from dqn_agent import DQNAgent
 
 LEFT_BASKET = (5.25, 25.0)
 AGENTS = [
-    ("dueling_outcome", "dueling", "results_beat2c/dueling_outcome/weights_61k.pth", DuelingDQNAgent),
-    ("dqn_outcome", "dqn", "results_beat2c/dqn_outcome/weights_61k.pth", DQNAgent),
+    ("dueling_sb110", "dueling", "results_beat2c/dueling_sb110/dueling_dqn_weights.pth", DuelingDQNAgent),
+    ("dueling_model", "dueling", "results_beat2c/dueling_model/dueling_dqn_weights.pth", DuelingDQNAgent),
+    ("dueling_outcome", "dueling", "results_beat2c/dueling_outcome/dueling_dqn_weights.pth", DuelingDQNAgent),
+    ("dqn_outcome", "dqn", "results_beat2c/dqn_outcome/dqn_weights.pth", DQNAgent),
 ]
+SCATTER_AGENT = "dueling_model"   # realistic 38% shoot rate + statistically-real skill
 
 
 def main():
@@ -71,13 +74,13 @@ def main():
     # annotate the skill increment for each agent (green bar above its trivial)
     axA.set_xticks(range(len(labels))); axA.set_xticklabels(labels, fontsize=8)
     axA.set_ylabel("endorsed-shot PPP − NBA-behavior PPP")
-    axA.set_title("Retrained RL out-selects NBA — and beats the best trivial rule\n"
-                  "(skill +0.04–0.06 PPP, CI excludes 0)")
+    axA.set_title("Retrained RL out-selects NBA (+0.19–0.32) — most of it the 3-pt effect\n"
+                  "a trivial rule also gets; real skill beyond it only in sb110/model variants")
     axA.legend(fontsize=8)
     axA.grid(axis="y", alpha=0.3)
 
-    # ---- Panel B: court scatter for dueling_outcome ----
-    e = ends["dueling_outcome"]
+    # ---- Panel B: court scatter for the realistic real-skill agent ----
+    e = ends[SCATTER_AGENT]
     m = np.isfinite(pos[:, 0])
     axB.add_patch(Circle(LEFT_BASKET, 0.75, fill=False, color="k"))
     axB.add_patch(Arc(LEFT_BASKET, 2 * 23.75, 2 * 23.75, theta1=-68, theta2=68, color="k", lw=1))
@@ -86,7 +89,7 @@ def main():
     axB.scatter(pos[dec, 0], pos[dec, 1], s=5, alpha=0.15, c="#3a6ea5", label="PASS (declined)")
     axB.scatter(pos[end, 0], pos[end, 1], s=6, alpha=0.30, c="#d2352c", label="SHOOT (endorsed)")
     axB.set_xlim(0, 50); axB.set_ylim(0, 50); axB.set_aspect("equal")
-    axB.set_title("dueling_outcome: what it shoots vs passes up\n(endorses good 3s + rim looks; declines long 2s)")
+    axB.set_title(f"{SCATTER_AGENT}: what it shoots vs passes up\n(endorses good 3s + rim looks; declines long 2s)")
     axB.legend(fontsize=8, loc="upper right")
 
     out = os.path.join(REPO, "verdict_scripts", "figures", "beat2_verdict.png")

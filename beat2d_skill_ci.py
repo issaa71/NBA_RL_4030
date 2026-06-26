@@ -65,9 +65,12 @@ def boot_diff(pts, idxE, idxT, gid, n=4000, seed=42):
 def main():
     device = get_device()
     weights = sys.argv[1:]
-    agents = AGENTS if not weights else [(os.path.basename(os.path.dirname(w)),
-                                          ("dqn" if "dqn_" in w else "bcq" if "bcq" in w else "dueling"),
-                                          w, (DQNAgent if "dqn_" in w else DuelingDQNAgent)) for w in weights]
+    def _cls(w):
+        b = os.path.basename(w)  # dueling_dqn_weights.pth | dqn_weights.pth | bcq_weights.pth
+        atype = "dqn" if b.startswith("dqn") else "dueling"
+        return (os.path.basename(os.path.dirname(w)), atype, w,
+                DQNAgent if atype == "dqn" else DuelingDQNAgent)
+    agents = AGENTS if not weights else [_cls(w) for w in weights]
     cfg = load_config("config_beat2c_base.yaml")
     _, test = load_and_preprocess_dataset(cfg)
     env = NBAShootOrPassEnv(test, cfg, shot_model=None)
