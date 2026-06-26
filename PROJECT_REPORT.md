@@ -62,17 +62,17 @@ data could be trusted. Full record: `BEAT1_FINDINGS.md`.
   | config | shoot% | gap vs NBA (holdout) | skill vs "shoot best 3s" |
   |---|---|---|---|
   | `dueling_sb110` | 13% | **+0.324** | **+0.094** [.027,.160] ✓ |
-  | `dueling_outcome` | 30% | **+0.224** | +0.015 (~tie) |
-  | `dqn_outcome` | 25% | **+0.215** | +0.029 (~tie) |
+  | `dqn_outcome` | 22% | **+0.251** | **+0.061** [.017,.104] ✓ |
+  | `dueling_outcome` | 26% | **+0.247** | **+0.060** [.020,.099] ✓ |
   | `dueling_model` | 39% | **+0.206** | **+0.028** [.007,.048] ✓ |
   | `dueling_sb090` | 37% | **+0.188** | +0.004 (~tie) |
   | `bcq_outcome` | 100% | +0.000 | collapsed (always-shoot) |
 
   **All five non-degenerate configs out-select NBA behavior** (a clean flip from −0.09). Most of the
-  gain is the 3-point-value effect a trivial rule also captures; a **genuine learned edge beyond
-  that heuristic is significant in 2 of 5** (the high-selectivity and model-reward variants). The
-  preliminary read overstated the edge (it regressed at convergence — caught by re-checking).
-  Full record: `BEAT2_FINDINGS.md`, figure `verdict_scripts/figures/beat2_verdict.png`.
+  gain is the 3-point-value effect a trivial rule also captures; but a **genuine learned edge beyond
+  that heuristic is statistically significant in 4 of 5** (+0.03–0.09 PPP; only `sb090` ties). The two
+  plain outcome agents earned their significant edge once trained to the full 100K — a non-converged
+  checkpoint had understated it. Full record: `BEAT2_FINDINGS.md`, figure `beat2_verdict.png`.
 
 ## 4. The other deliverable — a verified supervised shot-quality model
 

@@ -29,8 +29,8 @@ is unobservable offline, so this judges shot **selection**, not pass quality or 
 | config | shoot% | endorsed PPP | gap vs NBA (holdout-confirmed) | skill vs "shoot the best 3s" |
 |---|---|---|---|---|
 | `dueling_sb110` (high bar) | 13.4% | 1.347 | **+0.324** | **+0.094 [+0.027,+0.160] — REAL** |
-| `dueling_outcome` | 30.3% | 1.246 | **+0.224** | +0.015 [−0.015,+0.045] — ~tie |
-| `dqn_outcome` | 24.5% | 1.237 | **+0.215** | +0.029 [−0.009,+0.068] — ~tie |
+| `dqn_outcome` (100K) | 21.9% | 1.273 | **+0.251** | **+0.061 [+0.017,+0.104] — REAL** |
+| `dueling_outcome` (100K) | 25.6% | 1.270 | **+0.247** | **+0.060 [+0.020,+0.099] — REAL** |
 | `dueling_model` (model reward) | 38.5% | 1.228 | **+0.206** | **+0.028 [+0.007,+0.048] — REAL** |
 | `dueling_sb090` | 37.3% | 1.211 | **+0.188** | +0.004 [−0.018,+0.026] — ~tie |
 | `bcq_outcome` | 99.9% | 1.023 | +0.000 (collapsed) | — |
@@ -40,18 +40,20 @@ is unobservable offline, so this judges shot **selection**, not pass quality or 
 - **`bcq_outcome` collapsed to always-shoot** (99.9%): BCQ's behavior-cloning constraint on the
   near-degenerate logged policy (every non-terminal action is pass-to-teammate-1) forces it to
   endorse everything. An expected failure given the data, not a reward bug.
-- **Skill beyond the trivial heuristic is modest and config-dependent.** Most of the +0.2 gap is the
-  3-point-value effect that a one-line "shoot the best threes" rule also captures. Only **2 of 5**
-  configs beat that rule significantly: the high-selectivity `sb110` (+0.094) and the model-denoised-
-  reward `dueling_model` (+0.028). The plain outcome agents (`dueling_outcome`, `dqn_outcome`)
-  out-select NBA but, at convergence, are statistically **indistinguishable from the trivial rule**.
+- **Skill beyond the trivial heuristic is real but modest.** Most of the +0.2 gap is the 3-point-value
+  effect that a one-line "shoot the best threes" rule also captures, but **4 of 5** configs beat that
+  rule by a *statistically significant* margin (CI excludes 0): `sb110` +0.094, `dqn_outcome` +0.061,
+  `dueling_outcome` +0.060, `dueling_model` +0.028; only `sb090` ties it. The two plain outcome agents
+  gained their significant edge once trained to the **full 100K** (see caveat) — genuine learned shot
+  selection beyond the heuristic, ~+0.06 PPP.
 
 ## Honest caveats (do not over-claim)
 
-- **Preliminary ≠ final.** At 61K episodes `dueling_outcome`/`dqn_outcome` showed a *significant*
-  skill edge (+0.04–0.06); at convergence they regressed to ~tie. The headline skill survives only
-  in `sb110`/`dueling_model`. Re-checking on converged weights (not the early checkpoint) is what
-  surfaced this — the kind of over-claim this project exists to avoid.
+- **Training budget mattered, and checkpoints lie.** The primaries' skill went 61K +0.04–0.06 (sig) →
+  76K best-eval checkpoint ~tie → **full 100K +0.060/+0.061 (sig)**. The 76K dip was a non-converged
+  best-eval checkpoint (selected by the circular training-eval), not the truth; the fully-converged
+  100K agents have a genuine significant edge. Lesson: evaluate on *converged* weights, and don't
+  trust a checkpoint the circular EPSA picked. (Numbers above are the final 100K.)
 - **One-sided** (no pass counterfactual); judges shot selection only.
 - **Training budget:** the 2 primary agents are at ~76K episodes (epsilon-annealed), the ablations at
   100K. `sb110`'s very low 13% shoot-rate is a "only shoot elite looks" policy, not "shoot more."

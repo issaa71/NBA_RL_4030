@@ -74,8 +74,8 @@ def main():
     # annotate the skill increment for each agent (green bar above its trivial)
     axA.set_xticks(range(len(labels))); axA.set_xticklabels(labels, fontsize=8)
     axA.set_ylabel("endorsed-shot PPP − NBA-behavior PPP")
-    axA.set_title("Retrained RL out-selects NBA (+0.19–0.32) — most of it the 3-pt effect\n"
-                  "a trivial rule also gets; real skill beyond it only in sb110/model variants")
+    axA.set_title("Retrained RL out-selects NBA (+0.19–0.32) — most is the 3-pt effect a\n"
+                  "trivial rule gets, but 4/5 beat it significantly (real skill +0.03–0.09 PPP)")
     axA.legend(fontsize=8)
     axA.grid(axis="y", alpha=0.3)
 
