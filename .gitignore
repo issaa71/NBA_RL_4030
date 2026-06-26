@@ -46,4 +46,24 @@ colab_*.ipynb
 
 # Outcome-grounded eval session (regenerable caches/logs)
 eval_cache/
-*_run.log
+*.log
+
+# Torch weights (large, regenerable). NOTE: two legacy demo weights under
+# results_v9/pbrs_lr1e4 + results_v9/pbrs_dqn_nodist were committed before this
+# policy and remain tracked; this rule only stops NEW weights being added.
+*.pth
+
+# Enriched possession data (large, regenerable)
+processed_possessions_v3enrich.pkl
+
+# Web-demo export (regenerable from scripts/export_*.py)
+export_demo/
+
+# Per-run training plots (regenerable)
+results_v9/*/plots/
+results_beat2c/*/plots/
+
+# Scratch / intermediate verdict figures (regenerable; not referenced by docs).
+# The v1/v2/v3 audit-evidence figures ARE committed (referenced by handoff docs).
+verdict_scripts/figures/_tmp.png
+verdict_scripts/figures/reseg_*.png
