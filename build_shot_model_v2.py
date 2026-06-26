@@ -29,40 +29,57 @@ print("=" * 60)
 print("Step 3: Building Shot Probability Model")
 print("=" * 60)
 
-# --- Load processed possessions ---
-with open("processed_possessions_v2.pkl", "rb") as f:
-    all_possessions = pickle.load(f)
+# --- Load possessions via the SAME sorted-tail game split the decision layer
+#     uses, so the model's TRAIN games are DISJOINT from the decision-layer TEST
+#     games. This kills the random-split selection-mask leak documented in
+#     DECISION_LAYER_FINDINGS.md (the old random split let the model see ~80% of
+#     the decision-layer test shots). Train/test partition is now byte-identical
+#     to decision_layer.py / decision_ope.py (config_beat2c_base.yaml). ---
+from environment import load_and_preprocess_dataset
+from utils import load_config
 
-print(f"Loaded {len(all_possessions)} possessions")
+CONFIG = "config_beat2c_base.yaml"   # identical split contract to the decision layer
+config = load_config(CONFIG)
+train_poss, test_poss = load_and_preprocess_dataset(config)
+print(f"Loaded {len(train_poss)} train + {len(test_poss)} test possessions "
+      f"(sorted-tail game split, test_split={config['environment']['test_split']})")
 
-# --- Extract all shot attempts ---
-shot_features = []
-shot_outcomes = []
 
-for possession in all_possessions:
-    terminal = possession[-1]
-    if terminal['action'] != 0:  # Not a shot
-        continue
+def _extract_shots(possessions):
+    """The exact 4-feature contract of shot_probability_model_v2 (unchanged)."""
+    feats, outs = [], []
+    for possession in possessions:
+        terminal = possession[-1]
+        if terminal['action'] != 0:  # not a shot
+            continue
+        feats.append([
+            terminal['distance_to_basket'],
+            terminal['closest_defender_dist'],
+            terminal['is_three_point_zone'],
+            terminal['ball_handler_zone_fg_pct'],
+        ])
+        outs.append(1 if terminal['shot_made'] else 0)
+    return np.array(feats, dtype=np.float32), np.array(outs, dtype=np.int32)
 
-    shot_features.append([
-        terminal['distance_to_basket'],
-        terminal['closest_defender_dist'],
-        terminal['is_three_point_zone'],
-        terminal['ball_handler_zone_fg_pct'],
-    ])
-    shot_outcomes.append(1 if terminal['shot_made'] else 0)
 
-X = np.array(shot_features, dtype=np.float32)
-y = np.array(shot_outcomes, dtype=np.int32)
+X_train, y_train = _extract_shots(train_poss)
+X_test,  y_test  = _extract_shots(test_poss)
 
-print(f"Total shot attempts: {len(y)}")
-print(f"Made: {y.sum()} ({y.mean()*100:.1f}%)")
-print(f"Missed: {(1-y).sum()} ({(1-y.mean())*100:.1f}%)")
+print(f"Total shot attempts: {len(y_train) + len(y_test)} "
+      f"(train {len(y_train)}, test {len(y_test)})")
+print(f"Train made: {y_train.sum()} ({y_train.mean()*100:.1f}%)  |  "
+      f"Test made: {y_test.sum()} ({y_test.mean()*100:.1f}%)")
 
-# --- Train/test split ---
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=42
-)
+# --- Reference only: the OLD leaky random-split test AUC, for an honest
+#     before/after. This throwaway model is NOT saved. ---
+_Xall = np.concatenate([X_train, X_test])
+_yall = np.concatenate([y_train, y_test])
+_Xtr, _Xte, _ytr, _yte = train_test_split(_Xall, _yall, test_size=0.2, random_state=42)
+_ref = GradientBoostingClassifier(
+    n_estimators=100, max_depth=3, learning_rate=0.1, random_state=42, subsample=0.8
+).fit(_Xtr, _ytr)
+print(f"[reference] OLD random-split test AUC (leaky, not saved): "
+      f"{roc_auc_score(_yte, _ref.predict_proba(_Xte)[:, 1]):.4f}")
 
 # --- Train gradient boosting classifier ---
 model = GradientBoostingClassifier(

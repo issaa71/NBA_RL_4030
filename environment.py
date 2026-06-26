@@ -597,12 +597,30 @@ def load_and_preprocess_dataset(config: dict):
         )
         return all_possessions[:split_idx], all_possessions[split_idx:]
 
-    # Sort game_ids for reproducibility, split games 80/20
+    # Sort game_ids for reproducibility.
     sorted_game_ids = sorted(games.keys())
-    split_idx = int(
-        len(sorted_game_ids) * (1 - config["environment"]["test_split"])
-    )
-    train_game_ids = set(sorted_game_ids[:split_idx])
+
+    # --- Optional K-fold CV split (backward-compatible) ----------------------
+    # When environment.cv_k and environment.cv_fold are set, hold out fold
+    # `cv_fold` of `cv_k` (via a seeded game shuffle) as the TEST set and train
+    # on the rest. Used by run_cv.py to test train/test-boundary robustness of
+    # the skill edge. Absent these keys, fall back to the canonical sorted-tail
+    # 80/20 split so every existing caller is unchanged.
+    env_cfg = config["environment"]
+    cv_k = env_cfg.get("cv_k")
+    cv_fold = env_cfg.get("cv_fold")
+    if cv_k and cv_fold is not None:
+        rng = np.random.default_rng(env_cfg.get("cv_seed", 0))
+        perm = rng.permutation(len(sorted_game_ids))
+        fold_of = {sorted_game_ids[perm[i]]: i % int(cv_k)
+                   for i in range(len(sorted_game_ids))}
+        train_game_ids = {g for g in sorted_game_ids
+                          if fold_of[g] != int(cv_fold)}
+    else:
+        split_idx = int(
+            len(sorted_game_ids) * (1 - env_cfg["test_split"])
+        )
+        train_game_ids = set(sorted_game_ids[:split_idx])
 
     train = []
     test = []
