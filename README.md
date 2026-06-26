@@ -10,13 +10,17 @@ Western Engineering, 2026
 
 An offline RL system that learns when to shoot and who to pass to in NBA possessions. Trained on 116,928 real possessions from the 2015-16 SportVU tracking dataset (631 games). The agent observes a 78-dimensional state (all 10 player positions, velocities, shooting stats, pass lane features, and player ID embeddings) and chooses from 5 actions: shoot or pass to one of 4 teammates.
 
-**Best model:** Dueling DQN with PBRS reward (`results_v9/pbrs_lr1e4/dueling_dqn_weights.pth`).
+**Verified models** (`results_beat2c/`): the regrounded RL agents **out-select NBA shot decisions by
++0.19–0.32 PPP** on real held-out outcomes. *(The legacy `results_v9/pbrs_lr1e4` agent — once called
+"best" by the circular EPSA — actually **anti-selects** on real outcomes; kept only for before/after.)*
 
-> **The honest arc of this project:** the RL agent was scored on a circular proxy (see the caveat below);
-> a forensic audit proved it carries no real shot-outcome signal; and a re-segmentation of the raw tracking
-> produced a **verified, calibrated shot-quality model (AUC 0.672 deployable / 0.733 best)** that replaces
-> it. See [The repaired model](#the-repaired-model--a-real-verified-shot-quality-model-the-constructive-payoff),
-> `MODEL_CARD.md`, and `MODEL_V3_IMPROVEMENTS.md` (the research-driven gains).
+> **The honest arc of this project** (full story in **`PROJECT_REPORT.md`**): the RL agent was scored on
+> a **circular** metric over **corrupt** data; a forensic audit proved the celebrated agents *anti-select*
+> on real outcomes (Beat 1). The fix repaired the data substrate (release-localized, passes a
+> basketball-sanity gate) and replaced the reward with **real shot outcomes**, then retrained — and the
+> RL now **out-selects NBA (+0.19–0.32 PPP, 4/5 configs with a significant learned edge)** (Beat 2). It
+> also yields a standalone **verified shot-quality model (AUC 0.672 deployable / 0.733 best)**. Honest
+> scope: one-sided shot-selection, 2015-16. See `BEAT1_FINDINGS.md`, `BEAT2_FINDINGS.md`, `MODEL_CARD.md`.
 
 > **⚠️ Evaluation caveat (2026-06 audit).** The headline "EPSA" metric is a **circular proxy**: it
 > is the cumulative PBRS-shaped *reward* the agent trains on (`evaluate_and_compare.py:103-116`) and
