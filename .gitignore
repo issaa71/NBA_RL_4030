@@ -35,6 +35,7 @@ results_v9/*/stdout.log
 config_v9_*.yaml
 config_baseline_*.yaml
 config_beat2c_*.yaml
+config_*_enrich.yaml
 
 # One-off scripts and notes
 step_*.md
