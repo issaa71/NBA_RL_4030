@@ -6,10 +6,16 @@ __pycache__/
 
 # Large data files
 processed_possessions.pkl
+processed_possessions_v2.pkl
 player_zone_fg.pkl
 shot_probability_model.pkl
+shot_probability_model_v2.pkl
 pbp_2015_16.csv
 pid_map.json
+
+# Beat 2 retraining results (large/regenerable; keep best weights only if desired)
+results_beat2c/*/training_history.json
+results_beat2c/*/stdout.log
 
 # Old/intermediate results (kept locally)
 old_results/
