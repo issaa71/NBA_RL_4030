@@ -71,7 +71,7 @@ def main():
         return (os.path.basename(os.path.dirname(w)), atype, w,
                 DQNAgent if atype == "dqn" else DuelingDQNAgent)
     agents = AGENTS if not weights else [_cls(w) for w in weights]
-    cfg = load_config("config_beat2c_base.yaml")
+    cfg = load_config(os.environ.get("BEAT2D_CONFIG", "config_beat2c_base.yaml"))
     _, test = load_and_preprocess_dataset(cfg)
     env = NBAShootOrPassEnv(test, cfg, shot_model=None)
     S, pts, gid, is3, dist, opn, zfg = extract(test, env)
