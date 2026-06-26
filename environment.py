@@ -80,6 +80,11 @@ class NBAShootOrPassEnv(gym.Env):
         self.pass_baseline = reward_cfg.get("pass_baseline", 0.75)
         self.gamma = config["dqn"]["gamma"]
 
+        # --- Beat 2C: outcome-grounded reward (replaces the circular PBRS/EPV proxy) ---
+        self.shoot_reward_mode = reward_cfg.get("shoot_reward_mode", "hybrid")  # outcome|model|hybrid
+        self.shoot_baseline_ppp = reward_cfg.get("shoot_baseline_ppp", 1.0)     # constant selectivity bar
+        self.shoot_prior_ppp = reward_cfg.get("shoot_prior_ppp", 1.0)           # early-shoot fallback (no model)
+
         # --- Gymnasium Action Space ---
         self.action_space = spaces.Discrete(self.num_actions)
 
@@ -204,43 +209,22 @@ class NBAShootOrPassEnv(gym.Env):
 
         # Check for turnover
         if self._is_turnover(current_point):
-            epv_current = self._compute_epv(current_point)
-            reward = self.reward_turnover - epv_current  # PBRS: 0 - Φ(s)
+            reward = self.reward_turnover  # Beat 2C: realized points of a turnover (0.0); no PBRS potential
             return self.state.copy(), reward, True, False, {}
 
-        if action == 0:  # shoot
-            epv_current = self._compute_epv(current_point)
-            raw_reward = self._compute_raw_shoot_reward(current_point)
-            # PBRS: r + γ·Φ(s') - Φ(s). Terminal: Φ(s')=0
-            reward = raw_reward - epv_current
+        if action == 0:  # shoot (terminal)
+            # Beat 2C: outcome-grounded reward (real points minus a constant bar); no PBRS potential
+            reward = self._compute_shoot_reward(current_point)
             terminated = True
             self.current_step += 1
-        else:  # pass to teammate (action 1-4)
-            epv_current = self._compute_epv(current_point)
+        else:  # pass to teammate (action 1-4): bootstrap-only, no shaped EPV (avoids circularity)
             terminated = False
             self.current_step += 1
             if self.current_step >= len(self.current_possession):
                 terminated = True
-
-            if not terminated:
-                next_point = self.current_possession[self.current_step]
-                epv_next = self._compute_epv(next_point)
-                # PBRS: r + γ·Φ(s') - Φ(s). r=pass_step_penalty
-                reward = self.reward_pass + self.gamma * epv_next - epv_current
-
-                # Pass distance penalty
-                pass_lane = current_point.get('pass_lane_features', [(47, 0, 25)] * 4)
-                idx = min(action - 1, len(pass_lane) - 1)
-                pass_dist = pass_lane[idx][2] if idx < len(pass_lane) else 25.0
-                reward -= self.pass_distance_penalty * max(0, pass_dist - 10)
-
-                # Shot clock urgency: penalize passing when clock is low
-                shot_clock = current_point.get('shot_clock', 24.0)
-                if shot_clock < 7:
-                    reward -= 0.7 * (1 - shot_clock / 7.0) ** 1.5
-            else:
-                # Possession ended without a shot
-                reward = self.reward_pass - epv_current
+            # Beat 2C: pass reward = constant (config 'pass', default 0.0). The value of passing
+            # flows through the Q-bootstrap r + γ·max Q(s') from the downstream terminal shoot reward.
+            reward = self.reward_pass
 
         truncated = self.current_step >= self.max_steps
 
@@ -364,6 +348,34 @@ class NBAShootOrPassEnv(gym.Env):
             epvs.append(tm_fg[i] * pts * contest)
 
         return max(epvs) if epvs else 0.5
+
+    def _compute_shoot_reward(self, dp: dict) -> float:
+        """Beat 2C outcome-grounded shoot reward, in POINTS, minus a constant selectivity bar.
+
+        mode 'outcome': real points at the logged terminal shot; flat prior for counterfactual shoots.
+        mode 'model'  : calibrated P(make|state)*pts everywhere (lower variance).
+        mode 'hybrid' : real points at the logged terminal shot, model elsewhere. [default]
+        The bar (shoot_baseline_ppp) is a CONSTANT, so it adds no state-dependent circularity;
+        without it every terminal shoot (E[pts]>0) beats passing (0) and the agent shoots everything.
+        """
+        is3 = int(dp.get('is_three_point_zone', 0) or 0)
+        pts = 3.0 if is3 else 2.0
+        is_logged_shot = (dp.get('action') == 0 and dp.get('shot_made') is not None)
+        if self.shoot_reward_mode in ('outcome', 'hybrid') and is_logged_shot:
+            value = float(bool(dp['shot_made'])) * pts          # real observed outcome
+        elif self.shot_model is not None:
+            value = self._p_make(dp) * pts                      # denoised calibrated model
+        else:
+            value = self.shoot_prior_ppp                        # flat prior fallback
+        return value - self.shoot_baseline_ppp
+
+    def _p_make(self, dp: dict) -> float:
+        """P(make|state) from the supervised shot model (features must match its training contract)."""
+        feats = np.array([[dp.get('distance_to_basket', 25.0),
+                           dp.get('closest_defender_dist', 6.0),
+                           int(dp.get('is_three_point_zone', 0) or 0),
+                           dp.get('ball_handler_zone_fg_pct', 0.40)]], dtype=np.float32)
+        return float(self.shot_model.predict_proba(feats)[0, 1])
 
     def _compute_raw_shoot_reward(self, decision_point: dict) -> float:
         """

@@ -34,6 +34,7 @@ results_v9/*/stdout.log
 # Experiment configs (main config.yaml is tracked)
 config_v9_*.yaml
 config_baseline_*.yaml
+config_beat2c_*.yaml
 
 # One-off scripts and notes
 step_*.md
