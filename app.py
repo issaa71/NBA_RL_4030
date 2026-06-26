@@ -729,6 +729,11 @@ def process_game(game_json, agent, device, pid_map):
 
                 tm_ids = [t["id"] for t in info["teammates"]]
 
+                # Compute raw Shot EPV for display
+                pts = 3.0 if info["dist"] >= 22 else 2.0
+                contest_f = min(info["dd"] / 6.0, 1.0)
+                shot_epv = round(info["fg"] * pts * contest_f, 3)
+
                 agent_data = {
                     "bh": info["bh"],
                     "action": action,
@@ -740,6 +745,7 @@ def process_game(game_json, agent, device, pid_map):
                     "contest": info["contest"],
                     "off_team": info["off_team"],
                     "tm": tm_ids,
+                    "shot_epv": shot_epv,
                 }
 
                 if action > 0 and action - 1 < len(info["teammates"]):
@@ -767,47 +773,215 @@ def process_game(game_json, agent, device, pid_map):
 app = FastAPI(title="NBA Shot Selection Viz")
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
-# Available models for the viz
+# Available models for the viz — organized by project stage
 MODELS = {
-    # --- Top 3 PBRS models (best results) ---
+    # ============================================================
+    # STAGE 5: OUTCOME-GROUNDED (Beat 2) — verified on REAL shot outcomes
+    # These out-select NBA behavior on held-out games (see PROJECT_REPORT.md / BEAT2_FINDINGS.md).
+    # ============================================================
+    "dueling_sb110_v2": {
+        "label": "★ VERIFIED: Dueling high-selectivity — out-selects NBA +0.32 PPP (skill +0.09 vs heuristic)",
+        "type": "dueling",
+        "weights": "results_beat2c/dueling_sb110/dueling_dqn_weights.pth",
+    },
+    "dueling_model_v2": {
+        "label": "★ VERIFIED: Dueling, outcome reward — out-selects NBA +0.21 PPP (skill +0.03)",
+        "type": "dueling",
+        "weights": "results_beat2c/dueling_model/dueling_dqn_weights.pth",
+    },
+    # ============================================================
+    # STAGE 4: PBRS REWARD (v10) — LEGACY: the audit found "EPSA" was a CIRCULAR metric;
+    # on real outcomes these agents ANTI-SELECT (endorse worse shots). Kept for comparison only.
+    # ============================================================
     "pbrs_lr1e4": {
-        "label": "★ BEST: PBRS LR=1e-4 (EPSA +0.177, 67% pass, 33% shoot)",
+        "label": "Dueling PBRS LR=1e-4 (legacy — 'EPSA +0.246' was circular; anti-selects on real outcomes)",
         "type": "dueling",
         "weights": "results_v9/pbrs_lr1e4/dueling_dqn_weights.pth",
     },
+    "pbrs_dqn_nodist": {
+        "label": "DQN PBRS (legacy — 'EPSA +0.208' circular; anti-selects on real outcomes)",
+        "type": "dqn",
+        "weights": "results_v9/pbrs_dqn_nodist/dqn_weights.pth",
+    },
     "pbrs_smallnet": {
-        "label": "PBRS Small Net [256,128] (Dueling, 2nd best)",
+        "label": "PBRS Small Net [256,128] Dueling",
         "type": "dueling",
         "weights": "results_v9/pbrs_smallnet/dueling_dqn_weights.pth",
     },
     "pbrs_gamma099": {
-        "label": "PBRS gamma=0.99 (Dueling, 3rd best)",
+        "label": "PBRS gamma=0.99 Dueling",
         "type": "dueling",
         "weights": "results_v9/pbrs_gamma099/dueling_dqn_weights.pth",
     },
-    # --- DQN comparison ---
-    "pbrs_dqn_nodist": {
-        "label": "PBRS DQN (EPSA +0.123, 65% pass, 35% shoot)",
-        "type": "dqn",
-        "weights": "results_v9/pbrs_dqn_nodist/dqn_weights.pth",
+    "pbrs_bignet": {
+        "label": "PBRS Big Net [512,512,256] Dueling",
+        "type": "dueling",
+        "weights": "results_v9/pbrs_bignet/dueling_dqn_weights.pth",
     },
-    # --- Older pre-PBRS models (for comparison) ---
-    "pbrs_cql00": {
-        "label": "PBRS Dueling CQL=0 (early, 50% pass)",
+    "pbrs_target200": {
+        "label": "PBRS Target Sync=200 Dueling",
+        "type": "dueling",
+        "weights": "results_v9/pbrs_target200/dueling_dqn_weights.pth",
+    },
+    "pbrs_buf200k": {
+        "label": "PBRS Buffer=200K Dueling",
+        "type": "dueling",
+        "weights": "results_v9/pbrs_buf200k/dueling_dqn_weights.pth",
+    },
+    "pbrs_nodistpen": {
+        "label": "PBRS Baseline Dueling (LR=5e-5)",
+        "type": "dueling",
+        "weights": "results_v9/pbrs_nodistpen/dueling_dqn_weights.pth",
+    },
+    "pbrs_batch128": {
+        "label": "PBRS Batch=128 Dueling",
+        "type": "dueling",
+        "weights": "results_v9/pbrs_batch128/dueling_dqn_weights.pth",
+    },
+    "pbrs_sloweps": {
+        "label": "PBRS Slow Epsilon (60K decay) Dueling",
+        "type": "dueling",
+        "weights": "results_v9/pbrs_sloweps/dueling_dqn_weights.pth",
+    },
+    "pbrs_gamma090": {
+        "label": "PBRS gamma=0.90 Dueling",
+        "type": "dueling",
+        "weights": "results_v9/pbrs_gamma090/dueling_dqn_weights.pth",
+    },
+    "pbrs_gamma085": {
+        "label": "PBRS gamma=0.85 Dueling",
+        "type": "dueling",
+        "weights": "results_v9/pbrs_gamma085/dueling_dqn_weights.pth",
+    },
+    "pbrs_lr1e5": {
+        "label": "PBRS LR=1e-5 Dueling",
+        "type": "dueling",
+        "weights": "results_v9/pbrs_lr1e5/dueling_dqn_weights.pth",
+    },
+    "pbrs_200k": {
+        "label": "PBRS 200K Episodes Dueling",
+        "type": "dueling",
+        "weights": "results_v9/pbrs_200k/dueling_dqn_weights.pth",
+    },
+    "pbrs_300k": {
+        "label": "PBRS 300K Episodes Dueling",
+        "type": "dueling",
+        "weights": "results_v9/pbrs_300k/dueling_dqn_weights.pth",
+    },
+    # ============================================================
+    # STAGE 3: CQL EXPERIMENTS — CQL kills shoot Q-values
+    # ============================================================
+    "pbrs_dueling_cql01": {
+        "label": "⚠ CQL α=0.1 Dueling (shoot Q crushed)",
+        "type": "dueling",
+        "weights": "results_v9/pbrs_dueling_cql01/dueling_dqn_weights.pth",
+    },
+    "pbrs_dueling_cql005": {
+        "label": "⚠ CQL α=0.05 Dueling (shoot Q crushed)",
+        "type": "dueling",
+        "weights": "results_v9/pbrs_dueling_cql005/dueling_dqn_weights.pth",
+    },
+    "pbrs_dueling_cql00": {
+        "label": "PBRS CQL α=0 Dueling (= PBRS only)",
         "type": "dueling",
         "weights": "results_v9/pbrs_dueling_cql00/dueling_dqn_weights.pth",
     },
+    "pbrs_dqn_cql01": {
+        "label": "⚠ CQL α=0.1 DQN (shoot Q crushed)",
+        "type": "dqn",
+        "weights": "results_v9/pbrs_dqn_cql01/dqn_weights.pth",
+    },
+    "pbrs_dqn_cql00": {
+        "label": "PBRS CQL α=0 DQN (= PBRS only)",
+        "type": "dqn",
+        "weights": "results_v9/pbrs_dqn_cql00/dqn_weights.pth",
+    },
+    # ============================================================
+    # STAGE 2: FIXED BASELINES — Bistable behavior
+    # ============================================================
+    "sb060_pb045_ps10": {
+        "label": "⚠ Fixed Baseline sb=0.60 (ALWAYS SHOOTS)",
+        "type": "dueling",
+        "weights": "results_v9/sb060_pb045_ps10/dueling_dqn_weights.pth",
+    },
+    "sb060_pb045_ps09": {
+        "label": "⚠ Fixed Baseline sb=0.60 ps=0.9",
+        "type": "dueling",
+        "weights": "results_v9/sb060_pb045_ps09/dueling_dqn_weights.pth",
+    },
+    "sb065_pb050_ps10": {
+        "label": "⚠ Fixed Baseline sb=0.65 ps=1.0",
+        "type": "dueling",
+        "weights": "results_v9/sb065_pb050_ps10/dueling_dqn_weights.pth",
+    },
+    "sb065_pb050_ps09": {
+        "label": "⚠ Fixed Baseline sb=0.65 ps=0.9",
+        "type": "dueling",
+        "weights": "results_v9/sb065_pb050_ps09/dueling_dqn_weights.pth",
+    },
+    "sb055_pb050_ps10": {
+        "label": "⚠ Fixed Baseline sb=0.55 ps=1.0",
+        "type": "dueling",
+        "weights": "results_v9/sb055_pb050_ps10/dueling_dqn_weights.pth",
+    },
+    "sb055_pb050_ps085": {
+        "label": "⚠ Fixed Baseline sb=0.55 ps=0.85",
+        "type": "dueling",
+        "weights": "results_v9/sb055_pb050_ps085/dueling_dqn_weights.pth",
+    },
     "dueling_ps10": {
-        "label": "Pre-PBRS: Dueling ps=1.0 (pass-heavy, 83% pass)",
+        "label": "⚠ Pre-PBRS ps=1.0 (ALWAYS PASSES, 83%)",
         "type": "dueling",
         "weights": "results_v9/dueling_ps10/dueling_dqn_weights.pth",
     },
+    "dueling_ps09": {
+        "label": "⚠ Pre-PBRS ps=0.9 Dueling",
+        "type": "dueling",
+        "weights": "results_v9/dueling_ps09/dueling_dqn_weights.pth",
+    },
     "dueling_ps06": {
-        "label": "Pre-PBRS: Dueling ps=0.6 (shoot-biased)",
+        "label": "⚠ Pre-PBRS ps=0.6 (shoot-biased)",
         "type": "dueling",
         "weights": "results_v9/dueling_ps06/dueling_dqn_weights.pth",
     },
-    # v8 mean-pool excluded — incompatible architecture (66D vs 78D per-entity)
+    "dqn_ps10": {
+        "label": "⚠ Pre-PBRS DQN ps=1.0",
+        "type": "dqn",
+        "weights": "results_v9/dqn_ps10/dqn_weights.pth",
+    },
+    "baseline_split": {
+        "label": "⚠ Baseline Split Dueling",
+        "type": "dueling",
+        "weights": "results_v9/baseline_split/dueling_dqn_weights.pth",
+    },
+    "baseline_055": {
+        "label": "⚠ Baseline 0.55 Dueling",
+        "type": "dueling",
+        "weights": "results_v9/baseline_055/dueling_dqn_weights.pth",
+    },
+    "dqn_split": {
+        "label": "⚠ Baseline Split DQN",
+        "type": "dqn",
+        "weights": "results_v9/dqn_split/dqn_weights.pth",
+    },
+    # ============================================================
+    # OTHER
+    # ============================================================
+    "dueling_200k": {
+        "label": "Pre-PBRS 200K Episodes Dueling",
+        "type": "dueling",
+        "weights": "results_v9/dueling_200k/dueling_dqn_weights.pth",
+    },
+    "dueling_gamma090": {
+        "label": "Pre-PBRS gamma=0.90 Dueling",
+        "type": "dueling",
+        "weights": "results_v9/dueling_gamma090/dueling_dqn_weights.pth",
+    },
+    "dueling_gamma099": {
+        "label": "Pre-PBRS gamma=0.99 Dueling",
+        "type": "dueling",
+        "weights": "results_v9/dueling_gamma099/dueling_dqn_weights.pth",
+    },
 }
 
 # Load agent and pid_map at startup
@@ -815,16 +989,50 @@ AGENT = None
 DEVICE = None
 PID_MAP = {}
 CACHED_GAME = {}
-CURRENT_MODEL = "pbrs_lr1e4"
+# Default to a ★ VERIFIED outcome-grounded agent (out-selects NBA on real outcomes),
+# NOT the legacy pbrs_lr1e4 whose 'EPSA +0.246' was circular and which anti-selects.
+CURRENT_MODEL = "dueling_sb110_v2"
+FILENAME_TO_GAMEID = {}
+TEST_GAME_IDS = set()
+
+
+def load_test_game_filter():
+    """Load test game IDs and filename→gameid mapping for filtering."""
+    test_ids = set()
+    fn_to_gid = {}
+
+    test_path = os.path.join(PROJECT_DIR, "test_game_ids.json")
+    if os.path.exists(test_path):
+        with open(test_path) as f:
+            test_ids = set(json.load(f))
+        print(f"Loaded {len(test_ids)} test game IDs")
+
+    map_path = os.path.join(PROJECT_DIR, "filename_to_gameid.json")
+    if os.path.exists(map_path):
+        with open(map_path) as f:
+            fn_to_gid = json.load(f)
+        print(f"Loaded {len(fn_to_gid)} filename→gameid mappings")
+
+    return test_ids, fn_to_gid
 
 
 @app.on_event("startup")
 async def startup():
-    global AGENT, DEVICE, PID_MAP
+    global AGENT, DEVICE, PID_MAP, TEST_GAME_IDS, FILENAME_TO_GAMEID
     PID_MAP = load_pid_map()
+    TEST_GAME_IDS, FILENAME_TO_GAMEID = load_test_game_filter()
 
-    model = MODELS["pbrs_lr1e4"]
+    # Load the default (verified) model and its specific weights. load_agent()
+    # only builds the right architecture from a fallback candidate list, so we
+    # explicitly load the registry weights for CURRENT_MODEL on top of it.
+    model = MODELS[CURRENT_MODEL]
     AGENT, DEVICE = load_agent(model["type"])
+    weights_path = os.path.join(PROJECT_DIR, model["weights"])
+    if os.path.exists(weights_path):
+        AGENT.load(weights_path)
+        print(f"Startup model: {CURRENT_MODEL} ({weights_path})")
+    else:
+        print(f"WARNING: startup weights missing for {CURRENT_MODEL}: {weights_path}")
 
 
 @app.get("/api/models")
@@ -881,6 +1089,12 @@ async def list_games():
     for f in sorted(os.listdir(DATA_DIR)):
         m = pattern.match(f)
         if m:
+            # Filter to test games only (agent never trained on these)
+            if FILENAME_TO_GAMEID and TEST_GAME_IDS:
+                gid = FILENAME_TO_GAMEID.get(f)
+                if gid not in TEST_GAME_IDS:
+                    continue
+
             month, day, year, away, home = m.groups()
             games.append({
                 "file": f,
