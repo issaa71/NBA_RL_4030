@@ -1,10 +1,13 @@
 # HANDOFF — next session (start here)
 
-> **STATUS (2026-06-26): the audit→repair→verified-result arc is COMPLETE, committed, and pushed.**
-> Branch `outcome-grounded-eval` (31 commits ahead of `main`), **PR #1 open**
-> (https://github.com/issaa71/NBA_RL_4030/pull/1) — mergeable, no CI configured, **not merged, not
-> deployed.** Large data/weights are gitignored (regenerable). The single read for the whole story is
-> **`PROJECT_REPORT.md`**.
+> **STATUS (2026-06-27): the audit→repair→verified→HARDENED arc is COMPLETE and MERGED to `main`.**
+> PR #1 (https://github.com/issaa71/NBA_RL_4030/pull/1) is **MERGED** (merge commit `5c6fff8`).
+> Hardening done: the decision-layer leak is fixed and a 5-fold CV retrain confirms the skill edge
+> isn't split-lucky (out-selects NBA 25/25 folds, beats trivial 20/25) — see **`HARDENING_FINDINGS.md`**.
+> Repo clone-break fixed; large data/weights gitignored (regenerable). Whole story: **`PROJECT_REPORT.md`**.
+> **Only remaining track: Phase D — TS-sim parity re-export (`~/Documents/nba-rl-sim`, branch
+> `rebuild/game-viewer`): fix `src/engine/live.ts` distance-to-nearer-basket, regenerate weights +
+> golden vectors + parity fixtures from `results_beat2c/`, `npm test` against the ≤1e-6/≤1e-4 gates.**
 
 ---
 
