@@ -6,10 +6,16 @@ __pycache__/
 
 # Large data files
 processed_possessions.pkl
+processed_possessions_v2.pkl
 player_zone_fg.pkl
 shot_probability_model.pkl
+shot_probability_model_v2.pkl
 pbp_2015_16.csv
 pid_map.json
+
+# Beat 2 retraining results (large/regenerable; keep best weights only if desired)
+results_beat2c/*/training_history.json
+results_beat2c/*/stdout.log
 
 # Old/intermediate results (kept locally)
 old_results/
@@ -28,6 +34,8 @@ results_v9/*/stdout.log
 # Experiment configs (main config.yaml is tracked)
 config_v9_*.yaml
 config_baseline_*.yaml
+config_beat2c_*.yaml
+config_*_enrich.yaml
 
 # One-off scripts and notes
 step_*.md
@@ -35,3 +43,30 @@ ab_test*.txt
 message.txt
 colab_*.ipynb
 *.json
+
+# Outcome-grounded eval session (regenerable caches/logs)
+eval_cache/
+*.log
+
+# Torch weights (large, regenerable). NOTE: two legacy demo weights under
+# results_v9/pbrs_lr1e4 + results_v9/pbrs_dqn_nodist were committed before this
+# policy and remain tracked; this rule only stops NEW weights being added.
+*.pth
+
+# Enriched possession data (large, regenerable)
+processed_possessions_v3enrich.pkl
+
+# Web-demo export (regenerable from scripts/export_*.py)
+export_demo/
+
+# Per-run training plots (regenerable)
+results_v9/*/plots/
+results_beat2c/*/plots/
+
+# K-fold CV retraining artifacts (regenerable via run_cv.py / eval_cv.py)
+results_cv/
+
+# Scratch / intermediate verdict figures (regenerable; not referenced by docs).
+# The v1/v2/v3 audit-evidence figures ARE committed (referenced by handoff docs).
+verdict_scripts/figures/_tmp.png
+verdict_scripts/figures/reseg_*.png

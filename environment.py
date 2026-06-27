@@ -80,11 +80,20 @@ class NBAShootOrPassEnv(gym.Env):
         self.pass_baseline = reward_cfg.get("pass_baseline", 0.75)
         self.gamma = config["dqn"]["gamma"]
 
+        # --- Beat 2C: outcome-grounded reward (replaces the circular PBRS/EPV proxy) ---
+        self.shoot_reward_mode = reward_cfg.get("shoot_reward_mode", "hybrid")  # outcome|model|hybrid
+        self.shoot_baseline_ppp = reward_cfg.get("shoot_baseline_ppp", 1.0)     # constant selectivity bar
+        self.shoot_prior_ppp = reward_cfg.get("shoot_prior_ppp", 1.0)           # early-shoot fallback (no model)
+
         # --- Gymnasium Action Space ---
         self.action_space = spaces.Discrete(self.num_actions)
 
         # --- Gymnasium Observation Space (v7: 78D = 73 continuous + 5 player IDs) ---
+        # v3enrich (config-gated): when continuous_dim > 73, 5 enriched features
+        # are appended at indices 73..(continuous_dim-1), pushing the 5 player IDs
+        # to continuous_dim..continuous_dim+5 (state_dim = continuous_dim + 5 = 83).
         state_dim = config["network"]["state_dim"]
+        self.continuous_dim = config["network"].get("continuous_dim", 73)
         low = np.array([
             # Original features (0-10)
             0.0,    # 0: grid_zone
@@ -141,6 +150,19 @@ class NBAShootOrPassEnv(gym.Env):
             # Player IDs (73-77)
             500.0, 500.0, 500.0, 500.0, 500.0,
         ], dtype=np.float32)
+
+        # v3enrich: when continuous_dim > 73, splice the 5 enriched feature bounds
+        # in BEFORE the 5 player IDs so IDs end up at continuous_dim..continuous_dim+5.
+        # Order: contest_angle, lane_occupancy, closing_speed, speed_to_basket, touch_time.
+        n_extra = self.continuous_dim - 73
+        if n_extra > 0:
+            enrich_low = np.array(
+                [0.0, 0.0, -25.0, -25.0, 0.0], dtype=np.float32)
+            enrich_high = np.array(
+                [180.0, 99.0, 25.0, 25.0, 10.0], dtype=np.float32)
+            low = np.concatenate([low[:73], enrich_low[:n_extra], low[73:]])
+            high = np.concatenate([high[:73], enrich_high[:n_extra], high[73:]])
+
         # Save raw bounds for state normalization
         self._obs_low = low
         self._obs_range = high - low
@@ -204,43 +226,22 @@ class NBAShootOrPassEnv(gym.Env):
 
         # Check for turnover
         if self._is_turnover(current_point):
-            epv_current = self._compute_epv(current_point)
-            reward = self.reward_turnover - epv_current  # PBRS: 0 - Φ(s)
+            reward = self.reward_turnover  # Beat 2C: realized points of a turnover (0.0); no PBRS potential
             return self.state.copy(), reward, True, False, {}
 
-        if action == 0:  # shoot
-            epv_current = self._compute_epv(current_point)
-            raw_reward = self._compute_raw_shoot_reward(current_point)
-            # PBRS: r + γ·Φ(s') - Φ(s). Terminal: Φ(s')=0
-            reward = raw_reward - epv_current
+        if action == 0:  # shoot (terminal)
+            # Beat 2C: outcome-grounded reward (real points minus a constant bar); no PBRS potential
+            reward = self._compute_shoot_reward(current_point)
             terminated = True
             self.current_step += 1
-        else:  # pass to teammate (action 1-4)
-            epv_current = self._compute_epv(current_point)
+        else:  # pass to teammate (action 1-4): bootstrap-only, no shaped EPV (avoids circularity)
             terminated = False
             self.current_step += 1
             if self.current_step >= len(self.current_possession):
                 terminated = True
-
-            if not terminated:
-                next_point = self.current_possession[self.current_step]
-                epv_next = self._compute_epv(next_point)
-                # PBRS: r + γ·Φ(s') - Φ(s). r=pass_step_penalty
-                reward = self.reward_pass + self.gamma * epv_next - epv_current
-
-                # Pass distance penalty
-                pass_lane = current_point.get('pass_lane_features', [(47, 0, 25)] * 4)
-                idx = min(action - 1, len(pass_lane) - 1)
-                pass_dist = pass_lane[idx][2] if idx < len(pass_lane) else 25.0
-                reward -= self.pass_distance_penalty * max(0, pass_dist - 10)
-
-                # Shot clock urgency: penalize passing when clock is low
-                shot_clock = current_point.get('shot_clock', 24.0)
-                if shot_clock < 7:
-                    reward -= 0.7 * (1 - shot_clock / 7.0) ** 1.5
-            else:
-                # Possession ended without a shot
-                reward = self.reward_pass - epv_current
+            # Beat 2C: pass reward = constant (config 'pass', default 0.0). The value of passing
+            # flows through the Q-bootstrap r + γ·max Q(s') from the downstream terminal shoot reward.
+            reward = self.reward_pass
 
         truncated = self.current_step >= self.max_steps
 
@@ -330,11 +331,26 @@ class NBAShootOrPassEnv(gym.Env):
             float(tm_pids[2]), float(tm_pids[3]),
         ], dtype=np.float32)
 
-        # Normalize continuous features (0-72) to [0, 1]
-        # Player IDs (73-77) are left as-is for embedding lookup
+        # v3enrich: when continuous_dim > 73, splice the 5 enriched terminal-point
+        # features in BEFORE the player IDs (NaN→0 sentinel; normalized below like
+        # any other continuous feature). When continuous_dim == 73, behave as today.
+        n_extra = self.continuous_dim - 73
+        if n_extra > 0:
+            enrich = np.array([
+                dp.get('contest_angle', 0.0),
+                dp.get('lane_occupancy', 0.0),
+                dp.get('closing_speed', 0.0),
+                dp.get('speed_to_basket', 0.0),
+                dp.get('touch_time', 0.0),
+            ], dtype=np.float32)
+            enrich = np.nan_to_num(enrich, nan=0.0)  # NaN (non-terminal) -> 0 sentinel
+            raw = np.concatenate([raw[:73], enrich[:n_extra], raw[73:]])
+
+        # Normalize continuous features to [0, 1]; player IDs left raw for embedding.
         normalized = (raw - self._obs_low) / self._obs_range
-        # Don't normalize player IDs — keep raw values
-        normalized[73:78] = raw[73:78]
+        # Don't normalize player IDs — keep raw values (now at continuous_dim..+5)
+        pid_start = self.continuous_dim
+        normalized[pid_start:pid_start + 5] = raw[pid_start:pid_start + 5]
         return normalized
 
     def _compute_epv(self, decision_point: dict) -> float:
@@ -364,6 +380,34 @@ class NBAShootOrPassEnv(gym.Env):
             epvs.append(tm_fg[i] * pts * contest)
 
         return max(epvs) if epvs else 0.5
+
+    def _compute_shoot_reward(self, dp: dict) -> float:
+        """Beat 2C outcome-grounded shoot reward, in POINTS, minus a constant selectivity bar.
+
+        mode 'outcome': real points at the logged terminal shot; flat prior for counterfactual shoots.
+        mode 'model'  : calibrated P(make|state)*pts everywhere (lower variance).
+        mode 'hybrid' : real points at the logged terminal shot, model elsewhere. [default]
+        The bar (shoot_baseline_ppp) is a CONSTANT, so it adds no state-dependent circularity;
+        without it every terminal shoot (E[pts]>0) beats passing (0) and the agent shoots everything.
+        """
+        is3 = int(dp.get('is_three_point_zone', 0) or 0)
+        pts = 3.0 if is3 else 2.0
+        is_logged_shot = (dp.get('action') == 0 and dp.get('shot_made') is not None)
+        if self.shoot_reward_mode in ('outcome', 'hybrid') and is_logged_shot:
+            value = float(bool(dp['shot_made'])) * pts          # real observed outcome
+        elif self.shot_model is not None:
+            value = self._p_make(dp) * pts                      # denoised calibrated model
+        else:
+            value = self.shoot_prior_ppp                        # flat prior fallback
+        return value - self.shoot_baseline_ppp
+
+    def _p_make(self, dp: dict) -> float:
+        """P(make|state) from the supervised shot model (features must match its training contract)."""
+        feats = np.array([[dp.get('distance_to_basket', 25.0),
+                           dp.get('closest_defender_dist', 6.0),
+                           int(dp.get('is_three_point_zone', 0) or 0),
+                           dp.get('ball_handler_zone_fg_pct', 0.40)]], dtype=np.float32)
+        return float(self.shot_model.predict_proba(feats)[0, 1])
 
     def _compute_raw_shoot_reward(self, decision_point: dict) -> float:
         """
@@ -553,12 +597,30 @@ def load_and_preprocess_dataset(config: dict):
         )
         return all_possessions[:split_idx], all_possessions[split_idx:]
 
-    # Sort game_ids for reproducibility, split games 80/20
+    # Sort game_ids for reproducibility.
     sorted_game_ids = sorted(games.keys())
-    split_idx = int(
-        len(sorted_game_ids) * (1 - config["environment"]["test_split"])
-    )
-    train_game_ids = set(sorted_game_ids[:split_idx])
+
+    # --- Optional K-fold CV split (backward-compatible) ----------------------
+    # When environment.cv_k and environment.cv_fold are set, hold out fold
+    # `cv_fold` of `cv_k` (via a seeded game shuffle) as the TEST set and train
+    # on the rest. Used by run_cv.py to test train/test-boundary robustness of
+    # the skill edge. Absent these keys, fall back to the canonical sorted-tail
+    # 80/20 split so every existing caller is unchanged.
+    env_cfg = config["environment"]
+    cv_k = env_cfg.get("cv_k")
+    cv_fold = env_cfg.get("cv_fold")
+    if cv_k and cv_fold is not None:
+        rng = np.random.default_rng(env_cfg.get("cv_seed", 0))
+        perm = rng.permutation(len(sorted_game_ids))
+        fold_of = {sorted_game_ids[perm[i]]: i % int(cv_k)
+                   for i in range(len(sorted_game_ids))}
+        train_game_ids = {g for g in sorted_game_ids
+                          if fold_of[g] != int(cv_fold)}
+    else:
+        split_idx = int(
+            len(sorted_game_ids) * (1 - env_cfg["test_split"])
+        )
+        train_game_ids = set(sorted_game_ids[:split_idx])
 
     train = []
     test = []

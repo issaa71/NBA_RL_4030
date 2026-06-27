@@ -155,6 +155,18 @@ def distance_to_basket(hc_x: float, hc_y: float) -> float:
     return np.linalg.norm(np.array([hc_x, hc_y]) - LEFT_BASKET)
 
 
+def dist_to_nearer_basket(x: float, y: float) -> float:
+    """Direction-free distance from RAW full-court (x, y) to the NEARER basket.
+
+    Immune to the offensive-direction inference (the reflection bug that mislabeled
+    layups as 40-ft threes). Ported from resegment_v2.nearer_basket — use this for
+    all absolute-to-basket scalars (distance / is_three / zone FG%).
+    """
+    dl = np.hypot(x - LEFT_BASKET[0], y - LEFT_BASKET[1])
+    dr = np.hypot(x - RIGHT_BASKET[0], y - RIGHT_BASKET[1])
+    return float(min(dl, dr))
+
+
 def is_three_point_zone(dist_to_basket: float) -> bool:
     """
     Determines if a position is beyond the three-point line.
@@ -261,8 +273,11 @@ def determine_offensive_direction(
     Returns:
         dict: Mapping of (team_id, quarter) -> bool (True = attacking right).
     """
-    directions = {}
-
+    # Robust per-(team, quarter) MAJORITY VOTE over all made-shot ball-x positions.
+    # The old code used last-write-wins on a single anchor, so one bad made shot
+    # (fast break, putback, heave) could flip the whole team-quarter's orientation —
+    # the reflection-bug source. Ported from stepD_signal_recovery.robust_offensive_direction.
+    ball_xs = defaultdict(list)
     for ev in game_events:
         if ev['event_info']['type'] != MADE_SHOT:
             continue
@@ -272,17 +287,18 @@ def determine_offensive_direction(
             continue
 
         shooter_team_id = ev['primary_info']['team_id']
-        if shooter_team_id is None or np.isnan(shooter_team_id):
+        if shooter_team_id is None or (
+            isinstance(shooter_team_id, float) and np.isnan(shooter_team_id)):
             continue
         shooter_team_id = int(shooter_team_id)
 
         last_moment = moments[-1]
-        quarter = last_moment['quarter']
-        ball_x = last_moment['ball_coordinates']['x']
+        ball_xs[(shooter_team_id, last_moment['quarter'])].append(
+            last_moment['ball_coordinates']['x'])
 
-        attacking_right = ball_x > HALF_COURT_LENGTH
-        directions[(shooter_team_id, quarter)] = attacking_right
-
+    directions = {}
+    for key, xs in ball_xs.items():
+        directions[key] = bool(np.mean(np.asarray(xs) > HALF_COURT_LENGTH) > 0.5)
     return directions
 
 
@@ -399,7 +415,9 @@ def extract_possession_from_event(
 
         # --- Compute features ---
         grid_zone = xy_to_grid_zone(bh_hc[0], bh_hc[1])
-        dist_basket = distance_to_basket(bh_hc[0], bh_hc[1])
+        # Direction-free: measure to the nearer basket on RAW coords (fixes the
+        # reflection bug that produced 40-ft "threes"); robust to a wrong attacking_right.
+        dist_basket = dist_to_nearer_basket(ball_handler_raw[0], ball_handler_raw[1])
         is_three = is_three_point_zone(dist_basket)
         def_features = compute_defender_features(
             bh_hc, teammates_hc, defenders_hc
@@ -435,7 +453,7 @@ def extract_possession_from_event(
                 openness = min(np.linalg.norm(t_pos - d) for d in defenders_hc)
             else:
                 openness = 30.0
-            tm_dist = distance_to_basket(t_pos[0], t_pos[1])
+            tm_dist = dist_to_nearer_basket(teammates_raw[ti][0], teammates_raw[ti][1])
             tm_zone = dist_to_zone_index(tm_dist)
             tm_fg_dict = player_zone_fg.get(teammate_ids[ti], {})
             tm_fg = tm_fg_dict.get(tm_zone, league_avg_fg.get(tm_zone, 0.40))
@@ -559,6 +577,10 @@ def extract_possession_from_event(
                                    for d in sorted_def_pos],
             'teammate_positions': [(round(t[1][0], 2), round(t[1][1], 2))
                                    for t in tm_data],
+            # Ball-handler half-court position (for the visual validation gate:
+            # threes should land at the arc, layups at the rim).
+            'ball_handler_position': (round(float(bh_hc[0]), 2),
+                                      round(float(bh_hc[1]), 2)),
 
             # --- v4/v5: All-player velocities ---
             'ball_handler_vx': round(bh_vx, 2),
@@ -595,6 +617,14 @@ def extract_possession_from_event(
         decision_points[-1]['shot_made'] = False
     elif event_type == TURNOVER:
         decision_points[-1]['turnover'] = True
+
+    # Attach PBP identity to the terminal decision point so terminal shots can be
+    # linked to real outcomes by (game_id, eventnum) — see resegment_v2.build_pbp_index.
+    # event_info.id == EVENTNUM, primary_info.player_id == true PBP PLAYER1_ID (shooter).
+    term = decision_points[-1]
+    term['eventnum'] = event['event_info'].get('id')
+    term['shooter_player_id'] = event['primary_info'].get('player_id')
+    term['event_type'] = event_type
 
     if len(decision_points) < MIN_POSSESSION_STEPS:
         return None
@@ -740,7 +770,17 @@ if __name__ == "__main__":
     import os
     import glob
     import json
+    import argparse
     import pandas as pd
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="processed_possessions_v2.pkl",
+                    help="output pickle (default v2; does NOT overwrite the old corrupted file)")
+    ap.add_argument("--games", type=int, default=None,
+                    help="limit number of .7z games processed (debug / quick validation)")
+    ap.add_argument("--data-dir", default=os.path.expanduser(
+        "~/Downloads/NBA-Player-Movements/data/2016.NBA.Raw.SportVU.Game.Logs"))
+    args = ap.parse_args()
 
     print("=" * 60)
     print("Step 2: Segmenting possessions from SportVU tracking data")
@@ -771,10 +811,10 @@ if __name__ == "__main__":
     print(f"Loaded PBP: {len(pbp_df)} play-by-play events")
 
     # --- Find local .7z game files ---
-    data_dir = os.path.expanduser(
-        "~/Downloads/NBA-Player-Movements/data/2016.NBA.Raw.SportVU.Game.Logs"
-    )
+    data_dir = args.data_dir
     game_files = sorted(glob.glob(os.path.join(data_dir, "*.7z")))
+    if args.games:
+        game_files = game_files[:args.games]
     print(f"Found {len(game_files)} game files in {data_dir}")
 
     if not game_files:
@@ -893,7 +933,7 @@ if __name__ == "__main__":
               f"unique={len(set(fg_vals))}")
 
     # --- Save ---
-    output_path = "processed_possessions.pkl"
+    output_path = args.out
     with open(output_path, 'wb') as f:
         pickle.dump(all_possessions, f)
     print(f"\nSaved {len(all_possessions)} possessions to {output_path}")

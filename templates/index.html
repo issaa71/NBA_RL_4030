@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NBA Shot Selection — RL Agent Visualization</title>
+<title>NBA Shot Selection — Outcome-Grounded RL (audited &amp; repaired)</title>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body {
@@ -237,7 +237,7 @@ canvas#court { background: #2a2a2a; border-radius: 4px; }
             background:#222; border:1px solid #444; color:#ccc; padding:4px 8px;
             border-radius:4px; font-size:11px; max-width:200px; cursor:pointer;
         "></select>
-        <h1 style="left:330px;">NBA SHOT SELECTION</h1>
+        <h1 style="left:330px;" title="Forensic audit found the original 'EPSA +0.246' headline was a CIRCULAR metric and the tracking data was corrupt — the celebrated agents actually anti-selected on real outcomes. After repairing the data and regrounding the reward on real shot outcomes, the RL agent now OUT-SELECTS NBA shot decisions by +0.19 to +0.32 PPP on held-out games. (Pick a ★ VERIFIED model below.)">NBA SHOT SELECTION · OUTCOME-GROUNDED RL</h1>
 
         <div id="scoreboard">
             <div class="sb-team">
@@ -685,17 +685,21 @@ function updateUI(frame, agent) {
     const pInfo = gameData.game_info.players[String(agent.bh)];
     const bhName = pInfo ? pInfo.name : '?';
 
+    // EPV is the legacy contest-adjusted proxy the audit found CIRCULAR — shown for
+    // context only; the verified verdict is the real-outcome PPP gap in the model labels.
+    const epvStr = agent.shot_epv != null ? ` | EPV (legacy proxy): ${agent.shot_epv.toFixed(2)}` : '';
+
     if (agent.action === 0) {
         recEl.className = 'shoot';
         recEl.textContent = `${bhName}: SHOOT`;
-        detailsEl.textContent = `FG%: ${Math.round(agent.fg*100)}% | ${agent.contest} | Def: ${agent.dd}ft | ${agent.dist}ft from basket`;
+        detailsEl.textContent = `FG%: ${Math.round(agent.fg*100)}% | ${agent.contest} | Def: ${agent.dd}ft | ${agent.dist}ft from basket${epvStr}`;
     } else {
         recEl.className = 'pass';
         const tName = agent.target
             ? (gameData.game_info.players[String(agent.target.id)]?.name || '?')
             : '?';
         recEl.textContent = `${bhName}: PASS to ${tName}`;
-        detailsEl.textContent = `${agent.contest} | Def: ${agent.dd}ft | ${agent.dist}ft from basket`;
+        detailsEl.textContent = `${agent.contest} | Def: ${agent.dd}ft | ${agent.dist}ft from basket${epvStr}`;
     }
 
     // Q-values with player names
