@@ -1,6 +1,26 @@
 # Phase D — TS-sim parity re-export: precise plan (investigated 2026-06-27)
 
-## STATUS 2026-06-27 — ATTEMPTED; blocked on missing raw data (one user action to finish)
+## STATUS 2026-06-27 — DONE (live viewer ships the verified agents; all parity green)
+
+**Completed via a re-bake workaround — the missing raw `.7z` was NOT needed.** Instead of
+re-running `export_full_games.py` (which needs the gone `.7z`), `scripts/rebake_parity.py`
+re-scores the verified agent at the **existing** parity-sample frame indices using `app.build_state`
++ the per-frame attacking-direction logic, reconstructing each moment from the full-precision
+`{gid}.json` frames (team ids recovered from the `players` map; 0/2242 build_state-None). Result in
+`nba-rl-sim` (committed `49bd235`):
+- golden-vector parity **4/4** (features ≤1e-6, Q ≤1e-4), live-game parity **7/7** → **11/11 green**, `tsc` build clean;
+- `model_weights.{dueling,dqn}.json` + `golden_vectors.json` regenerated from
+  `results_beat2c/{dueling_outcome,dqn_outcome}` on v2 data; the 6 `*.parity.json` (gitignored/Blob)
+  re-baked locally with the verified agent;
+- the **dead explorer** (engine + test, UI dropped in `6faa9f5`) was removed — it shared the weights
+  and its fixture chain can't be regenerated without the raw data; the live viewer is fully covered.
+
+**Only remaining step is DEPLOY** (`vercel` / push `rebuild/game-viewer`) to ship the new tracked
+`model_weights.*.json`. Game frames are agent-independent, so **no Blob re-upload is needed**. The
+`live.ts`/`app.py` nearer-basket distance fix below was **not needed** (the parity contracts are
+closed self-consistent systems). The historical plan below is kept for the record.
+
+## STATUS 2026-06-27 — (superseded) earlier blocked-on-data note
 
 - **PROVEN this session:** the verified `results_beat2c` agents pass the **golden-vector parity**
   gate. Regenerated `model_weights.{dueling,dqn}.json` + `golden_vectors.json` from
