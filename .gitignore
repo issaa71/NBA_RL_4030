@@ -63,6 +63,9 @@ export_demo/
 results_v9/*/plots/
 results_beat2c/*/plots/
 
+# K-fold CV retraining artifacts (regenerable via run_cv.py / eval_cv.py)
+results_cv/
+
 # Scratch / intermediate verdict figures (regenerable; not referenced by docs).
 # The v1/v2/v3 audit-evidence figures ARE committed (referenced by handoff docs).
 verdict_scripts/figures/_tmp.png
