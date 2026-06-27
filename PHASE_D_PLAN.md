@@ -1,5 +1,34 @@
 # Phase D — TS-sim parity re-export: precise plan (investigated 2026-06-27)
 
+## STATUS 2026-06-27 — ATTEMPTED; blocked on missing raw data (one user action to finish)
+
+- **PROVEN this session:** the verified `results_beat2c` agents pass the **golden-vector parity**
+  gate. Regenerated `model_weights.{dueling,dqn}.json` + `golden_vectors.json` from
+  `results_beat2c/{dueling_outcome,dqn_outcome}` on the v2 data, copied into `nba-rl-sim`, and
+  `npx vitest run src/test/parity.test.ts` → **4/4 pass** (features ≤1e-6, Q ≤1e-4). The TS network
+  reproduces the new agents exactly.
+- **Repointed + ready (committed):** `scripts/export_demo_data.py` now loads `config_beat2c_base.yaml`
+  (v2 data + matching net arch) and the `results_beat2c` agents. Running it regenerates the
+  golden/weights fixtures in one shot.
+- **BLOCKER (needs the user):** the **live game fixtures** (`public/data/games/*.parity.json`,
+  the `live-parity.test.ts` ground truth) must be re-baked by `app.process_game`, which needs the
+  raw `.7z` SportVU logs at `~/Downloads/NBA-Player-Movements/data/2016.NBA.Raw.SportVU.Game.Logs/`
+  — **those are GONE** (only viz scripts remain). The shipped reduced `{gid}.json` is **lossy**
+  (player rows carry no team id, no ball-z, no raw timestamps), so it cannot reproduce
+  `process_game` to the ≤2e-3 / exact-argmax gate. Because the agent weights changed, swapping them
+  in without re-baking makes `live-parity.test.ts` fail — so **`nba-rl-sim` was reverted to clean
+  (all 11 tests green on the prior validated agents).** No half-updated/broken state was left.
+- **TO FINISH (once the raw `.7z` are restored):** (1) point `app.py load_agent()` candidates at
+  `results_beat2c/{dueling_outcome,dqn_outcome}`; (2) `venv/bin/python scripts/export_demo_data.py`
+  + `scripts/export_full_games.py`; (3) copy `export_demo/model_weights.*.json` →
+  `nba-rl-sim/public/data/`, `golden_vectors.json` → `nba-rl-sim/src/test/fixtures/`; (4)
+  `cd ~/Documents/nba-rl-sim && npm test`. The `live.ts`/`app.py` **distance fix below is OPTIONAL**
+  — the two parity contracts are closed, self-consistent TS↔Python systems, and the v2 release-frame
+  distance is not reproducible by a live engine anyway, so it buys little. Skip unless desired.
+
+---
+
+
 Goal: make the web sim (`~/Documents/nba-rl-sim`, branch `rebuild/game-viewer`) reflect the
 **repaired data + verified `results_beat2c` agents**, with both parity test suites green. This
 turned out **bigger than "one `live.ts` fix"** — there are TWO feature paths with the SAME

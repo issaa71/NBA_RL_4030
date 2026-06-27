@@ -56,8 +56,8 @@ NUM_PLAYERS = 450          # embedding table rows (compact ids 0..449; 0 = paddi
 CONTINUOUS_DIM = 73        # features 0..72 are continuous; 73..77 are player IDs
 ACTION_NAMES = ["shoot", "pass_1", "pass_2", "pass_3", "pass_4"]
 
-DUELING_WEIGHTS = "results_v9/pbrs_lr1e4/dueling_dqn_weights.pth"
-DQN_WEIGHTS = "results_v9/pbrs_dqn_nodist/dqn_weights.pth"
+DUELING_WEIGHTS = "results_beat2c/dueling_outcome/dueling_dqn_weights.pth"
+DQN_WEIGHTS = "results_beat2c/dqn_outcome/dqn_weights.pth"
 
 N_POSSESSIONS_DECLINE = 15   # bucket (a): player shot, agent passed
 N_POSSESSIONS_WANTED = 15    # bucket (b): player passed, agent shot
@@ -963,7 +963,7 @@ def write_readme(player_meta, golden_count, possession_counts,
 def main():
     os.makedirs(EXPORT_DIR, exist_ok=True)
     device = torch.device("cpu")
-    config = load_config(os.path.join(PROJECT_ROOT, "config.yaml"))
+    config = load_config(os.path.join(PROJECT_ROOT, "config_beat2c_base.yaml"))
     sizes = {}
 
     print("=" * 70)
