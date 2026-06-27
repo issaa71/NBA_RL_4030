@@ -18,9 +18,13 @@ An offline RL system that learns when to shoot and who to pass to in NBA possess
 > a **circular** metric over **corrupt** data; a forensic audit proved the celebrated agents *anti-select*
 > on real outcomes (Beat 1). The fix repaired the data substrate (release-localized, passes a
 > basketball-sanity gate) and replaced the reward with **real shot outcomes**, then retrained — and the
-> RL now **out-selects NBA (+0.19–0.32 PPP, 4/5 configs with a significant learned edge)** (Beat 2). It
-> also yields a standalone **verified shot-quality model (AUC 0.672 deployable / 0.733 best)**. Honest
-> scope: one-sided shot-selection, 2015-16. See `BEAT1_FINDINGS.md`, `BEAT2_FINDINGS.md`, `MODEL_CARD.md`.
+> RL now **out-selects NBA (+0.19–0.32 PPP)** (Beat 2). The learned edge over a trivial heuristic was then
+> **hardened with a full 5-fold cross-validated retrain (25 agents): out-selects NBA in 25/25 folds, beats
+> the trivial rule in 20/25 — not split-lucky** (`HARDENING_FINDINGS.md`), and a decision-layer data leak
+> was fixed. It also yields a standalone **verified shot-quality model (AUC 0.672 deployable / 0.733
+> best)**. Honest scope: one-sided shot-selection, 2015-16. **Now merged to `main`; the web demo
+> (`~/Documents/nba-rl-sim`) ships the verified agents — 11/11 parity tests green.** See
+> `BEAT1_FINDINGS.md`, `BEAT2_FINDINGS.md`, `HARDENING_FINDINGS.md`, `MODEL_CARD.md`.
 
 > **⚠️ Evaluation caveat (2026-06 audit).** The headline "EPSA" metric is a **circular proxy**: it
 > is the cumulative PBRS-shaped *reward* the agent trains on (`evaluate_and_compare.py:103-116`) and
