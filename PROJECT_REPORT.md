@@ -89,7 +89,10 @@ robust, and at the top of the realistic NBA shot-quality band (literature ~0.65â
 - The logged behavior policy is **near-degenerate** (every non-terminal action is pass-to-teammate-1),
   which caps what offline RL can learn and explains the BCQ collapse.
 - The learned edge over a simple "shoot the best threes" heuristic is **modest** and config-dependent.
-- Not pushed, not deployed; results on the 2015-16 season, one split family.
+- Not pushed, not deployed; results on the 2015-16 season. The skill edge is now **5-fold
+  cross-validated** (boundary-robust: out-selects NBA in 25/25 config-folds, beats the trivial
+  heuristic in 20/25 and is never worse), and the Track-3 decision-layer leak is fixed â€” see
+  `HARDENING_FINDINGS.md`.
 
 ## 6. Reproduce
 

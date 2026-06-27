@@ -70,13 +70,15 @@ should be done autonomously.**
    (`rebuild/game-viewer`) was **NOT touched** this session. If the deployed sim should use the corrected
    features / verified agents, re-derive `src/engine/*.ts`, regenerate golden vectors + games, `npm test`
    (≤1e-6/≤1e-4 gates), human-review. This is the one piece of the original plan still genuinely open.
-4. **Optional research extensions (low ROI — diminishing returns, documented honestly):**
-   - Refit `shot_probability_model_v2` on the **sorted-tail game split** (it's currently a random split →
-     a minor, documented selection-mask leak in the Track-3 decision layer; value is real outcomes so
-     severity is low).
-   - Multi-season validation; better tracking-based shooter-id for full autonomy. The model is at the
-     real-world ceiling (0.62–0.75) and the RL edge is capped by the near-degenerate behavior policy, so
-     don't expect large gains.
+4. **Hardening — DONE 2026-06-26 (`HARDENING_FINDINGS.md`):**
+   - ✅ Refit `shot_probability_model_v2` on the **sorted-tail game split** — the Track-3 selection-mask
+     leak is fixed; every headline survives (AUC 0.580→0.570, skill +0.061→+0.054, still REAL).
+   - ✅ **5-fold CV retrain** (25 agents) for train/test-boundary robustness: out-selects NBA in 25/25
+     config-folds; beats the trivial heuristic in 20/25 (4–5/5 folds for the 4 significant configs,
+     3/5 for `sb090`); positive in all 25. The single-split verdict was not split-lucky.
+   - Still open (low ROI): multi-season validation; better tracking-based shooter-id for full autonomy.
+     The model is at the real-world ceiling (0.62–0.75) and the RL edge is capped by the near-degenerate
+     behavior policy, so don't expect large gains.
 
 ---
 

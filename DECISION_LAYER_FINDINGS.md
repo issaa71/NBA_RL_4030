@@ -20,7 +20,9 @@ All headline numbers below were re-derived from the data/model in-session and ma
   same model) and demoted to a calibration cross-check (calib gap -0.018). WIS 1.235 / DR 1.218
   agree with the realized 1.208 — consistent, reported only as cross-checks. Honest.
 
-**Minor leakage caveat (low severity, must be stated):** the make-prob model was trained on a
+**Minor leakage caveat — NOW RESOLVED 2026-06-26** (model refit on the sorted-tail game split; see
+`HARDENING_FINDINGS.md` §B2 — every headline survives, make-model AUC 0.580→0.570, endorsed PPP
+1.208→1.197, skill +0.061→+0.054 [.035,.074] still REAL). Original caveat kept for the record: the make-prob model was trained on a
 *random* 80/20 split of ALL possessions (`build_shot_model_v2.py` line 63), whereas the decision
 layer uses a *sorted-tail game* split. The model therefore saw ~80% of the decision-layer TEST
 shots during its own training. This contaminates the *selection mask*, not the value. Severity is

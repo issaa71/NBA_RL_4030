@@ -48,6 +48,14 @@ is unobservable offline, so this judges shot **selection**, not pass quality or 
   gained their significant edge once trained to the **full 100K** (see caveat) — genuine learned shot
   selection beyond the heuristic, ~+0.06 PPP.
 
+## Hardened since this verdict (`HARDENING_FINDINGS.md`)
+
+The single-split "significant in **4 of 5** configs" is **not split-lucky**. A full 5-fold
+cross-validated *retrain* (25 agents, per-fold leak-free shot models) makes the skill edge
+significant in **4–5 of 5 folds** for those 4 configs (3/5 for the ~tie `sb090`) — **20/25
+config-folds** overall, with a **positive skill in all 25** and **out-selecting NBA in all 25**
+(+0.16–0.30 PPP). The Track-3 selection-mask leak is also fixed; the numbers barely move.
+
 ## Honest caveats (do not over-claim)
 
 - **Training budget mattered, and checkpoints lie.** The primaries' skill went 61K +0.04–0.06 (sig) →
